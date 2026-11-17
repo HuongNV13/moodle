@@ -109,3 +109,35 @@ Feature: Users view the course index with subsections
     And the "aria-owns" attribute of "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element" should contain "courseindexcollapse4"
     And "#course-index [data-for='cm'][aria-labelledby='courseindexsection5-title']" "css_element" should not exist
     And the "#course-index" "css_element" should meet accessibility standards with "best-practice" extra tests
+
+  @javascript
+  Scenario: Subsection collapsed state persists after toggling via keyboard
+    Given I am on the "C1" "Course" page logged in as "student1"
+    And I change window size to "large"
+    And I should see "Page1 in Subsection1" in the "courseindex-content" "region"
+    And I click on "Close course index" "button"
+    And I click on "Open course index" "button"
+    And I press the tab key
+    And I press the tab key
+    And I press the down key
+    And I press the down key
+    And the focused element is "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element"
+    When I press the left key
+    Then I should not see "Page1 in Subsection1" in the "courseindex-content" "region"
+    And the "aria-expanded" attribute of "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element" should contain "false"
+    And I reload the page
+    And I should not see "Page1 in Subsection1" in the "courseindex-content" "region"
+    And the "aria-expanded" attribute of "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element" should contain "false"
+    And I click on "Close course index" "button"
+    And I click on "Open course index" "button"
+    And I press the tab key
+    And I press the tab key
+    And I press the down key
+    And I press the down key
+    And the focused element is "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element"
+    And I press the right key
+    And I should see "Page1 in Subsection1" in the "courseindex-content" "region"
+    And the "aria-expanded" attribute of "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element" should contain "true"
+    And I reload the page
+    And I should see "Page1 in Subsection1" in the "courseindex-content" "region"
+    And the "aria-expanded" attribute of "#course-index [data-for='cm'][aria-labelledby='courseindexsection4-title']" "css_element" should contain "true"
