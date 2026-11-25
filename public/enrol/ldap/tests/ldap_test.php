@@ -63,6 +63,7 @@ final class ldap_test extends \advanced_testcase {
      * @param int $pagesize Value to be configured in settings controlling page size.
      * @param int $subcontext Value to be configured in settings controlling searching in subcontexts.
      */
+    #[\PHPUnit\Framework\Attributes\Group('noparallel')]
     #[\PHPUnit\Framework\Attributes\DataProvider('enrol_ldap_provider')]
     public function test_enrol_ldap(int $pagesize, int $subcontext): void {
         global $CFG, $DB;

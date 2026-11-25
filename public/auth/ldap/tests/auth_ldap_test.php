@@ -85,6 +85,7 @@ final class auth_ldap_test extends \advanced_testcase {
      * @param int $pagesize Value to be configured in settings controlling page size.
      * @param int $subcontext Value to be configured in settings controlling searching in subcontexts.
      */
+    #[\PHPUnit\Framework\Attributes\Group('noparallel')]
     #[\PHPUnit\Framework\Attributes\DataProvider('auth_ldap_provider')]
     public function test_auth_ldap(int $pagesize, int $subcontext): void {
         global $DB;
@@ -482,6 +483,7 @@ final class auth_ldap_test extends \advanced_testcase {
     /**
      * Test logging in via LDAP calls a user_loggedin event.
      */
+    #[\PHPUnit\Framework\Attributes\Group('noparallel')]
     public function test_ldap_user_signup(): void {
         global $CFG, $DB;
 
