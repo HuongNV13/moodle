@@ -47,6 +47,7 @@ use auth_ldap\task\{
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\auth_plugin_ldap::class)]
+#[\PHPUnit\Framework\Attributes\Group('noparallel')]
 final class auth_ldap_test extends \advanced_testcase {
 
     public static function setUpBeforeClass(): void {
