@@ -137,7 +137,7 @@ Options:
 --buildcomponentconfigs
                Build distributed phpunit.xml files for each component
 --diag         Diagnose installation and return error code only
---drop         Drop database and dataroot
+--drop         Drop database and dataroot, including the test sites of a parallel run
 --install      Install database
 --restore=NAME Restore snapshot of test site. NAME must be the exact name shown by --snapshot --list
                (not the short name passed to --snapshot=NAME).
@@ -179,6 +179,16 @@ if ($diag) {
     exit(0);
 
 } else if ($drop) {
+    // The test sites of the parallel run processes first, as dropping the main one removes what tells how many there are.
+    $parallel = \core\test\phpunit\parallel\config::get_processes();
+    if ($parallel) {
+        $code = \core\test\phpunit\parallel\initialiser::drop_workers($parallel);
+        if ($code) {
+            echo "The main test site was not dropped, fix the errors above and try again.\n";
+            exit($code);
+        }
+    }
+
     // Make sure tests do not run in parallel.
     test_lock::acquire('phpunit');
     phpunit_util::drop_site(true);
