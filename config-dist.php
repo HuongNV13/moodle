@@ -978,6 +978,23 @@ $CFG->admin = 'admin';
 // $CFG->phpunit_directorypermissions = 02777; // optional
 // $CFG->phpunit_profilingenabled = true; // optional to profile PHPUnit runs.
 //
+// When running PHPUnit in parallel (with ParaTest), each process automatically uses its own data directory
+// and database prefix. The data directory of process n is phpunit_dataroot/phpunit/phpunitrun{n}, and the prefix
+// is phpunit_prefix with the process number before its trailing underscore (phpu1_, phpu2_, ...). A prefix without
+// a trailing underscore gets the number first instead (phpu becomes w1_phpu_, w2_phpu_, ...).
+// To use different settings for some processes, set them for each process (the first is index 0):
+// $CFG->phpunit_parallel_run = [
+//     ['phpunit_dataroot' => '/home/example/phpu_moodledata1', 'phpunit_prefix' => 'phpu1_', 'phpunit_dbname' => 'phpunit1'],
+//     ['phpunit_dataroot' => '/home/example/phpu_moodledata2', 'phpunit_prefix' => 'phpu2_', 'phpunit_dbname' => 'phpunit2'],
+// ];
+// Supported keys: phpunit_dataroot, phpunit_prefix, phpunit_dbtype, phpunit_dblibrary, phpunit_dbhost,
+// phpunit_dbname, phpunit_dbuser, phpunit_dbpass and phpunit_dboptions.
+//
+// Mock servers keep a separate state for each hash at the end of their URL, and the tests reset it. The processes of a
+// parallel run share the same wwwroot, so add the process number (TEST_TOKEN, empty in a single process run) to the
+// hash, otherwise they reset the data of each other. For example, for the BigBlueButton mock server:
+// define('TEST_MOD_BIGBLUEBUTTONBN_MOCK_SERVER', 'http://localhost:8001/hash' . sha1($CFG->wwwroot . getenv('TEST_TOKEN')));
+//
 //
 //=========================================================================
 // 10. SECRET PASSWORD SALT
