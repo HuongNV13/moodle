@@ -11,6 +11,15 @@ Important
 A new version of the libray is being developed @ https://github.com/tecnickcom/tc-lib-pdf . Check periodically when it's ready
 and if it's a drop-in replacement for the legacy tcpdf one.
 
+2026/11/30
+----------
+Upgrade to tcpdf TCPDF 6.11.4 (MDL-90781)
+by Huong Nguyen
+
+* Fixes the PHP 8.5 deprecations of xml_parser_free() and imagedestroy() (both calls are now guarded for PHP < 8.0).
+* Moodle customisation re-applied: getTCPDFProducer() in include/tcpdf_static.php does not expose the version number
+  (see MDL-70735).
+
 2025/02/04
 ----------
 Upgrade to tcpdf TCPDF 6.8.2 (MDL-84354)
