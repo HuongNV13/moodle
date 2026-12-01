@@ -32,6 +32,17 @@ Feature: Arrange dashboard blocks in a responsive grid
     And the resize directional controls are centred on the active resize handle
 
   @javascript
+  Scenario: The directional controls keep their sides in a right-to-left language
+    Given the following "language customisations" exist:
+      | component       | stringid      | value |
+      | core_langconfig | thisdirection | rtl   |
+    And I reload the page
+    And I turn editing mode on
+    When I click on "Resize block" "button" in the "Course overview" "block"
+    Then ".dir-rtl" "css_element" should exist
+    And the resize directional controls are centred on the active resize handle
+
+  @javascript
   Scenario: Resize a block with the keyboard
     Given I turn editing mode on
     And I click on "Resize block" "button" in the "Course overview" "block"

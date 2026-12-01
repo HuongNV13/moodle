@@ -612,6 +612,14 @@ class behat_my extends behat_base {
             throw new \Exception('Resize directional controls are not centred: ' . json_encode($offsets));
         }
 
+        // Each arrow sits on the side it points to, in either text direction.
+        if (
+            $offsets['left']['x'] >= 0 || $offsets['right']['x'] <= 0 ||
+                $offsets['up']['y'] >= 0 || $offsets['down']['y'] <= 0
+        ) {
+            throw new \Exception('Resize directional controls are on the wrong side: ' . json_encode($offsets));
+        }
+
         foreach ($offsets as $offset) {
             if (abs($offset['iconx']) > $tolerance || abs($offset['icony']) > $tolerance) {
                 throw new \Exception('Resize directional icons are not centred in their controls: ' . json_encode($offsets));
