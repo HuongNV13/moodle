@@ -196,6 +196,65 @@ Feature: Arrange dashboard blocks in a responsive grid
     And the page should meet accessibility standards
 
   @javascript
+  Scenario: Each block keeps its standard actions menu
+    Given I log out
+    And I log in as "admin"
+    And I turn editing mode on
+    # The menu is the block's own, as on every other page. Only Move is left out: the grid's
+    # handle repositions a tile directly, and the classic region picker has no regions here.
+    When I open the action menu in "Course overview" "block"
+    Then I should see "Configure Course overview block" in the "Course overview" "block"
+    And I should see "Hide Course overview block" in the "Course overview" "block"
+    And I should see "Manage permissions" in the "Course overview" "block"
+    And I should see "Check permissions" in the "Course overview" "block"
+    And I should see "Delete Course overview block" in the "Course overview" "block"
+    And "Move Course overview block" "link" should not exist
+
+  @javascript
+  Scenario: A block's actions menu is not covered by the tile beneath it
+    Given I log out
+    And I log in as "admin"
+    And I turn editing mode on
+    And I open the action menu in "Course overview" "block"
+    # A covered item fails this step.
+    When I choose "Check permissions" in the open action menu
+    Then I should see "Check permissions in"
+
+  @javascript
+  Scenario: A block with its own form is added without the position fields
+    # A block with fields of its own, like Text, is added through its own form, from the standard
+    # "Add a block" modal, exactly as on every other page - but with the where-this-block-appears
+    # fields hidden, since the grid owns its position here.
+    Given I turn editing mode on
+    When I click on "Add a block" "link" in the "[data-region='add-block-button']" "css_element"
+    And I click on "Text..." "link" in the "Add a block" "dialogue"
+    Then "Add Text block" "dialogue" should exist
+    And "Default region" "field" should not exist in the "Add Text block" "dialogue"
+    And "Region" "field" should not exist in the "Add Text block" "dialogue"
+
+  @javascript
+  Scenario: A block added through its own form shows what was entered
+    Given I turn editing mode on
+    And I click on "Add a block" "link" in the "[data-region='add-block-button']" "css_element"
+    And I click on "Text..." "link" in the "Add a block" "dialogue"
+    When I set the following fields in the "Add Text block" "dialogue" to these values:
+      | Text block title | Notes            |
+      | Content          | Things to follow |
+    And I click on "Save changes" "button" in the "Add Text block" "dialogue"
+    Then I should see "Things to follow" in the "Notes" "block"
+
+  @javascript
+  Scenario: Configuring a block on the dashboard leaves out the position fields
+    Given the dashboard of "student2" has a text block "Notes" containing "<p>Things to follow</p>"
+    And I log out
+    And I log in as "student2"
+    And I turn editing mode on
+    When I open the action menu in "Notes" "block"
+    And I choose "Configure Notes block" in the open action menu
+    Then "Configure Notes block" "dialogue" should exist
+    And "Region" "field" should not exist in the "Configure Notes block" "dialogue"
+
+  @javascript
   Scenario: A block hidden through its standard menu keeps its place in the grid
     Given I turn editing mode on
     When I open the action menu in "Timeline" "block"
