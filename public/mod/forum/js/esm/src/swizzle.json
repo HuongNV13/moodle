@@ -15,6 +15,10 @@
     "eject": "risky",
     "wrap": "risky"
   },
+  "discussionlist/components/Notices": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
   "discussionlist/DiscussionList": {
     "eject": "prohibited",
     "wrap": "risky"
