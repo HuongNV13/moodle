@@ -420,3 +420,22 @@ span.unread {
         background-color: var(--mds-bg-surface-strong);
     }
 }
+
+/* Stack the search, Add discussion and Subscribe controls on narrow screens. */
+@media (max-width: 575.98px) {
+    .mod_forum-actionbar > .d-flex {
+        flex-direction: column;
+        gap: var(--mds-spacing-lg);
+        margin-bottom: var(--mds-spacing-lg);
+    }
+
+    .tertiary-navigation.mod_forum-actionbar > .d-flex > .navitem {
+        margin-right: 0;
+        margin-bottom: 0;
+    }
+
+    /* A user who cannot post or subscribe gets an empty item, which would add a second gap. */
+    .tertiary-navigation.mod_forum-actionbar > .d-flex > .navitem:not(:has(*)) {
+        display: none;
+    }
+}
