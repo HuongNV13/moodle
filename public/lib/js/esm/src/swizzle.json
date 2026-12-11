@@ -10,5 +10,9 @@
   "EditModeSwitch": {
     "eject": "risky",
     "wrap": "risky"
+  },
+  "DragHandle": {
+    "eject": "risky",
+    "wrap": "risky"
   }
 }

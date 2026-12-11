@@ -34575,6 +34575,53 @@ blockquote {
   max-height: 15rem;
 }
 
+/* Drag handle */
+.btn-drag-handle.mds-btn.btn.btn-ghost {
+  --bs-btn-padding-x: 0;
+  --bs-btn-padding-y: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  min-width: 0;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mds-border-radius-sm);
+  background: transparent;
+  color: var(--mds-text-subtle);
+  cursor: grab;
+}
+.btn-drag-handle.mds-btn.btn.btn-ghost::before {
+  content: "";
+  position: absolute;
+  inset: -0.625rem;
+}
+.btn-drag-handle.mds-btn.btn.btn-ghost:hover {
+  background: var(--mds-bg-interactive-secondary-hover);
+  color: var(--mds-text-subtle);
+}
+.btn-drag-handle.mds-btn.btn.btn-ghost:focus-visible {
+  outline: 2px solid var(--mds-focus-default);
+  outline-offset: 0;
+}
+.btn-drag-handle.mds-btn.btn.btn-ghost:active {
+  background: var(--mds-bg-interactive-secondary-active);
+  color: var(--mds-text-subtle);
+  cursor: grabbing;
+}
+.btn-drag-handle.mds-btn.btn.btn-ghost.mds-btn--icon-only.mds-btn--size-sm i,
+.btn-drag-handle.mds-btn.btn.btn-ghost i {
+  width: var(--mds-icons-sm);
+  inline-size: var(--mds-icons-sm);
+  block-size: var(--mds-icons-sm);
+  margin: 0;
+  font-size: var(--mds-icons-sm);
+  line-height: 1;
+  text-align: center;
+}
+
 .action-menu .dropdown-toggle {
   text-decoration: none;
   display: inline-block;
