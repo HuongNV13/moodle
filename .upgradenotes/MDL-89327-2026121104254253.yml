@@ -1,0 +1,9 @@
+issueNumber: MDL-89327
+notes:
+  core:
+    - message: >-
+        A new core/DragHandle React component has been added to render a handle
+        to drag an item. It accepts an accessible label and passes any other
+        attribute to the underlying design system button. Drag and drop
+        behaviour is left to the consuming component.
+      type: improved
