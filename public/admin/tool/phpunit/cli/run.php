@@ -164,6 +164,10 @@ for ($process = 1; $process <= $processes; $process++) {
 putenv('PARATEST');
 putenv('TEST_TOKEN');
 
+// TEMP-DIAG: tests that leave rows in task_log (MDL-90142), see advanced_testcase::temp_task_log_check().
+$taskloglog = sys_get_temp_dir() . '/task_log_leak.log';
+@unlink($taskloglog);
+
 // First, everything that can run in parallel.
 passthru(
     phpunit_build_command($executable, array_merge(['--processes=' . $processes, '--exclude-group', 'noparallel'], $passthrough)),
@@ -179,5 +183,13 @@ passthru(
     ),
     $singlecode
 );
+
+// TEMP-DIAG: show what was found.
+if (is_readable($taskloglog)) {
+    echo "\nTEMP-DIAG: tests that left rows in task_log:\n" . file_get_contents($taskloglog);
+    @unlink($taskloglog);
+} else {
+    echo "\nTEMP-DIAG: no test left rows in task_log.\n";
+}
 
 exit(max($parallelcode, $singlecode));
