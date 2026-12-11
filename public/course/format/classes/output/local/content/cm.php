@@ -126,6 +126,10 @@ class cm implements named_templatable, renderable {
             'cmbulk' => !$mod->get_delegated_section_info(),
         ];
 
+        if ($data->editing && $data->cmbulk) {
+            $this->add_drag_handle_data($data);
+        }
+
         // Add partial data segments.
         $haspartials = [];
         $haspartials['cmname'] = $this->add_cm_name_data($data, $output);
@@ -144,6 +148,26 @@ class cm implements named_templatable, renderable {
             $data->hasurl = true;
         }
         return $data;
+    }
+
+    /**
+     * Add the drag handle data to the data structure.
+     *
+     * The label is plain text (not HTML), so it is escaped only once by the template or the React component.
+     *
+     * @param stdClass $data the current cm data reference
+     */
+    protected function add_drag_handle_data(stdClass $data): void {
+        $name = html_entity_decode(strip_tags($this->mod->get_formatted_name()), ENT_QUOTES);
+        $data->draghandlelabel = get_string('movecontent', 'core', $name);
+        $data->draghandleprops = json_encode(
+            [
+                'label' => $data->draghandlelabel,
+                'data-action' => 'moveCm',
+                'data-id' => (string) $this->mod->id,
+            ],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+        );
     }
 
     /**

@@ -1,0 +1,10 @@
+issueNumber: MDL-89327
+notes:
+  core_courseformat:
+    - message: >-
+        The core_courseformat/local/courseeditor/dndcmitem component now
+        supports drag handles. Child classes can override the new
+        getDragHandle() method to return a handle element, and the component
+        will only be draggable while that handle is pressed. By default,
+        getDragHandle() returns null and the whole element remains draggable.
+      type: improved

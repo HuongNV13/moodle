@@ -120,3 +120,23 @@ Feature: Move activity using keyboard
     # Move down to general section
     And I press enter
     Then I should see "Activity sample 3" in the "General" "section"
+
+  @javascript
+  Scenario: Move activity from the drag handle
+    When I click on "Move Activity sample 3" "button" in the "Activity sample 3" activity
+    # Focus on the modal content tree.
+    And I press the tab key
+    And I press the tab key
+    # Select the section 2.
+    And I press the down key
+    And I press the down key
+    And I press enter
+    Then I should see "Activity sample 3" in the "Section 2" "section"
+
+  @javascript
+  Scenario: The activity drag handle is hidden while bulk editing is enabled
+    Given "Move Activity sample 1" "button" should be visible
+    When I click on "Bulk actions" "button"
+    Then "Move Activity sample 1" "button" should not be visible
+    And I click on "Close bulk actions" "button" in the "sticky-footer" "region"
+    And "Move Activity sample 1" "button" should be visible
