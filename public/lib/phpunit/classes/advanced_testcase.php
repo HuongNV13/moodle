@@ -70,6 +70,44 @@ abstract class advanced_testcase extends base_testcase {
         }
 
         $this->setCurrentTimeStart();
+        $this->temp_task_log_check('before');
+    }
+
+    /**
+     * TEMP-DIAG (MDL-90142): record the tests that start with, or leave behind, rows in task_log.
+     *
+     * @param string $when 'before' or 'after' the test.
+     */
+    private function temp_task_log_check(string $when): void {
+        global $DB;
+        try {
+            if (!$DB || $DB->is_transaction_started() && $when === 'after') {
+                return;
+            }
+            $count = $DB->count_records('task_log');
+            if (!$count) {
+                return;
+            }
+            $ids = implode(',', array_keys($DB->get_records('task_log', null, 'id ASC', 'id', 0, 5)));
+            $seq = $DB->get_dbfamily() === 'postgres' ?
+                $DB->get_field_sql('SELECT last_value FROM ' . $DB->get_prefix() . 'task_log_id_seq') : '?';
+            file_put_contents(
+                sys_get_temp_dir() . '/task_log_leak.log',
+                sprintf(
+                    "process %s: %d task_log rows (first ids %s, sequence %s) %s %s::%s\n",
+                    getenv('TEST_TOKEN') ?: '-',
+                    $count,
+                    $ids,
+                    $seq,
+                    $when,
+                    static::class,
+                    $this->name(),
+                ),
+                FILE_APPEND | LOCK_EX
+            );
+        } catch (\Throwable $e) {
+            // Never break a test because of the diagnostic.
+        }
     }
 
     #[After]
@@ -120,6 +158,8 @@ abstract class advanced_testcase extends base_testcase {
 
         // Reset context cache.
         context_helper::reset_caches();
+
+        $this->temp_task_log_check('after');
 
         // Make sure test did not forget to close transaction.
         if ($DB->is_transaction_started()) {
