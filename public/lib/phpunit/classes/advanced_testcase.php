@@ -95,9 +95,14 @@ abstract class advanced_testcase extends base_testcase {
 
         if ($this->resetAfterTest === true) {
             if ($this->testdbtransaction) {
+                // The code under test can end the transaction of the test (for example when it runs a task).
+                // Anything written after that is committed, so the rollback does not clean it up.
+                $transactionactive = $DB->is_transaction_started();
                 $DB->force_transaction_rollback();
                 phpunit_util::reset_all_database_sequences();
-                phpunit_util::$lastdbwrites = $DB->perf_get_writes(); // No db reset necessary.
+                if ($transactionactive) {
+                    phpunit_util::$lastdbwrites = $DB->perf_get_writes(); // No db reset necessary.
+                }
             }
             self::resetAllData(null);
         } else if ($this->resetAfterTest === false) {
