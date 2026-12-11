@@ -700,6 +700,31 @@ button.section-collapsemenu {
     display: none;
 }
 
+/* Activity card drag handle */
+
+.activity-item:has(> .activity-drag-handle:not(.d-none)) {
+    position: relative;
+    cursor: auto;
+    > .activity-drag-handle {
+        position: absolute;
+        top: $activity-item-padding;
+        left: $activity-item-padding;
+        display: flex;
+        align-items: center;
+        height: $activity-controls-height;
+    }
+    > .activity-grid .activity-icon,
+    > .activity-grid.noname-grid .activity-badges {
+        padding-left: calc(1.5rem + #{$mds-spacing-xxs});
+    }
+    > .activity-grid .activity-icon {
+        min-height: $activity-controls-height;
+    }
+    > .activity-grid.noname-grid {
+        grid-template-rows: minmax($activity-controls-height, auto);
+    }
+}
+
 /* Dividers */
 
 .course-content .divider {
