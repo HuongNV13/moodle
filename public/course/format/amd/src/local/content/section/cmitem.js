@@ -40,6 +40,7 @@ export default class extends DndCmItem {
             BULKCHECKBOX: `[data-bulkcheckbox]`,
             CARD: `[data-region='activity-card']`,
             DRAGICON: `.editing_move`,
+            DRAGHANDLE: `:scope > [data-region='activity-card'] > [data-for='cmDragHandle']`,
             INPLACEEDITABLE: `[data-itemtype="activityname"] > .quickeditlink`,
         };
         // Most classes will be loaded later by DndCmItem.
@@ -73,6 +74,15 @@ export default class extends DndCmItem {
             {watch: `cm[${this.id}]:updated`, handler: this._refreshCm},
             {watch: `bulk:updated`, handler: this._refreshBulk},
         ];
+    }
+
+    /**
+     * Get the activity card drag handle (not the ones from nested cards).
+     *
+     * @returns {HTMLElement|null}
+     */
+    getDragHandle() {
+        return this.element.querySelector(this.selectors.DRAGHANDLE);
     }
 
     /**
@@ -119,6 +129,8 @@ export default class extends DndCmItem {
         }
 
         this.getElement(this.selectors.BULKSELECT)?.classList.toggle(this.classes.HIDE, !bulk.enabled);
+        // The handle shares the leading slot of the card with the bulk checkbox.
+        this.getDragHandle()?.classList.toggle(this.classes.HIDE, bulk.enabled || this.dragdrop === undefined);
 
         const disabled = !this._isCmBulkEnabled(bulk);
         const selected = this._isSelected(bulk);

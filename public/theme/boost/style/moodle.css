@@ -37457,6 +37457,30 @@ button.section-collapsemenu:hover .collapsemenu-text {
   display: none;
 }
 
+/* Activity card drag handle */
+.activity-item:has(> .activity-drag-handle:not(.d-none)) {
+  position: relative;
+  cursor: auto;
+}
+.activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-drag-handle {
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+}
+.activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-grid .activity-icon,
+.activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-grid.noname-grid .activity-badges {
+  padding-left: calc(var(--mds-icons-sm) + 0.25rem);
+}
+.activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-grid .activity-icon {
+  min-height: 1.75rem;
+}
+.activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-grid.noname-grid {
+  grid-template-rows: minmax(1.75rem, auto);
+}
+
 /* Dividers */
 .course-content .divider {
   position: relative;

@@ -700,6 +700,34 @@ button.section-collapsemenu {
     display: none;
 }
 
+/* Activity card drag handle */
+
+.activity-item:has(> .activity-drag-handle:not(.d-none)) {
+    position: relative;
+    // Only the handle drags the card.
+    cursor: auto;
+    // The handle takes the leading slot of the top row, before the activity icon (like the bulk checkbox).
+    > .activity-drag-handle {
+        position: absolute;
+        top: $activity-item-padding;
+        left: $activity-item-padding;
+        display: flex;
+        align-items: center;
+        height: $activity-controls-height;
+    }
+    > .activity-grid .activity-icon,
+    > .activity-grid.noname-grid .activity-badges {
+        padding-left: calc(var(--mds-icons-sm) + #{$mds-spacing-xxs});
+    }
+    // The top row keeps the height of the controls.
+    > .activity-grid .activity-icon {
+        min-height: $activity-controls-height;
+    }
+    > .activity-grid.noname-grid {
+        grid-template-rows: minmax($activity-controls-height, auto);
+    }
+}
+
 /* Dividers */
 
 .course-content .divider {

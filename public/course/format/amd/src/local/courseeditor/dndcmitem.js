@@ -40,10 +40,60 @@ export default class extends BaseComponent {
 
         // Drag and drop is only available for components compatible course formats.
         if (this.reactive.isEditing && this.reactive.supportComponents) {
+            // Components with a drag handle are only draggable while the handle is pressed.
+            if (this.getDragHandle()) {
+                this.draggable = false;
+            }
             // Init element drag and drop.
             this.dragdrop = new DragDrop(this);
             // Save dropzone classes.
             this.classes = this.dragdrop.getClasses();
+            this._configDragHandle();
+        }
+    }
+
+    /**
+     * Get the drag handle of this component, if any.
+     *
+     * Components with a drag handle can only be dragged from it. Child classes can override this method
+     * to return their handle. It must not return the handle of a nested component.
+     *
+     * @returns {HTMLElement|null} the drag handle element or null if the component has no handle
+     */
+    getDragHandle() {
+        return null;
+    }
+
+    /**
+     * Make the component draggable only while the drag handle is pressed.
+     */
+    _configDragHandle() {
+        const handle = this.getDragHandle();
+        if (!handle) {
+            return;
+        }
+        this.setDraggable(true);
+        this.addEventListener(handle, 'pointerdown', this._handlePressed);
+    }
+
+    /**
+     * Enable dragging while the pointer is pressed on the drag handle.
+     */
+    _handlePressed() {
+        if (!this.draggableEnabled) {
+            return;
+        }
+        this.dragdrop.setDraggable(true);
+        // A press without dragging never reaches dragEnd.
+        document.addEventListener('pointerup', () => this._handleReleased(), {once: true});
+    }
+
+    /**
+     * Disable dragging when the drag handle is released.
+     */
+    _handleReleased() {
+        if (this.getDragHandle()) {
+            this.dragdrop?.setDraggable(false);
         }
     }
 
@@ -62,7 +112,9 @@ export default class extends BaseComponent {
      * @param {bool} value the new draggable value
      */
     setDraggable(value) {
-        this.dragdrop?.setDraggable(value);
+        this.draggableEnabled = value;
+        // With a drag handle, the element is only draggable while the handle is pressed.
+        this.dragdrop?.setDraggable(value && !this.getDragHandle());
     }
 
     // Drag and drop methods.
@@ -82,6 +134,7 @@ export default class extends BaseComponent {
      * @param {Object} dropdata the dropdata
      */
     dragEnd(dropdata) {
+        this._handleReleased();
         this.reactive.dispatch('cmDrag', [dropdata.id], false);
     }
 
