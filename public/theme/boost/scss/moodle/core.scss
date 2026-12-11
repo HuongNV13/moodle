@@ -3074,3 +3074,48 @@ blockquote {
     max-width: 15rem;
     max-height: 15rem;
 }
+
+/* Drag handle */
+
+// The selectors are as specific as the design system icon-only button ones, which force a small icon,
+// padding, a rounded shape and a hover background, none of them part of the handle design (a 16px grip icon).
+.btn-drag-handle.mds-btn.btn.btn-ghost {
+    --bs-btn-padding-x: 0;
+    --bs-btn-padding-y: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mds-icons-sm);
+    min-width: 0;
+    height: var(--mds-icons-sm);
+    padding: 0;
+    border: 0;
+    border-radius: $mds-border-radius-xs;
+    background: transparent;
+    color: var(--mds-text-muted);
+    cursor: grab;
+    &:hover {
+        background: transparent;
+        color: var(--mds-text-default);
+    }
+    &:focus-visible {
+        outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
+        outline-offset: $mds-stroke-weight-md;
+    }
+    &:active {
+        background: transparent;
+        color: var(--mds-text-default);
+        cursor: grabbing;
+    }
+    &.mds-btn--icon-only.mds-btn--size-sm i,
+    i {
+        // Override the fa-fw fixed width too.
+        width: var(--mds-icons-sm);
+        inline-size: var(--mds-icons-sm);
+        block-size: var(--mds-icons-sm);
+        margin: 0;
+        font-size: var(--mds-icons-sm);
+        line-height: 1;
+        text-align: center;
+    }
+}
