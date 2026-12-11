@@ -54,6 +54,7 @@ list($options, $unrecognized) = cli_get_params(
         'composer-upgrade'     => true,
         'composer-self-update' => true,
         'parallel'             => 0,
+        'process'              => 0,
     ],
     [
         'h' => 'help',
@@ -92,6 +93,13 @@ Example from Moodle root directory:
 
 if (!empty($options['help'])) {
     echo $help;
+    exit(0);
+}
+
+if ((int) $options['process'] > 0) {
+    // Internal: initialise only the test site of one parallel process, started by the --parallel option below.
+    chdir(__DIR__);
+    phpunit_init_site((int) $options['process']);
     exit(0);
 }
 
@@ -172,9 +180,30 @@ function phpunit_init_site(int $process): void {
 
 if ($parallel) {
     // The main test site is needed too, as ParaTest uses it to load the tests.
+    // It has to be done first, as reinstalling it removes the data directories of the processes.
     phpunit_init_site(0);
+
+    // The test sites of the processes do not depend on each other, initialise them at the same time.
+    $processes = [];
     for ($process = 1; $process <= $parallel; $process++) {
-        phpunit_init_site($process);
+        $cmd = 'php ' . escapeshellarg(__FILE__) . " --process={$process}";
+        $processes[$process] = Symfony\Component\Process\Process::fromShellCommandline($cmd, __DIR__);
+        $processes[$process]->setTimeout(null);
+        $processes[$process]->start();
+    }
+    echo "\nInitialising the test sites of {$parallel} parallel processes at the same time...\n";
+    $failed = 0;
+    foreach ($processes as $process => $proc) {
+        $proc->wait();
+        echo "\n=== Test site of parallel process {$process} ===\n";
+        echo $proc->getOutput() . $proc->getErrorOutput();
+        if (!$proc->isSuccessful()) {
+            echo "Initialising the test site of parallel process {$process} failed.\n";
+            $failed = $proc->getExitCode() ?: 1;
+        }
+    }
+    if ($failed) {
+        exit($failed);
     }
     phpunit_set_parallel_config($parallel);
     // The configuration is shared, build it without the settings of any process.
