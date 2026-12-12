@@ -144,6 +144,9 @@ abstract class advanced_testcase extends base_testcase {
                     phpunit_util::reset_all_database_sequences();
                 }
                 if ($transactionactive) {
+                    // Everything was rolled back, so there are no modified tables left to reset.
+                    // Otherwise they are kept for the reset of the database below.
+                    phpunit_util::reset_updated_table_list();
                     phpunit_util::$lastdbwrites = $DB->perf_get_writes(); // No db reset necessary.
                 }
             }
