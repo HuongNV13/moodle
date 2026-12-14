@@ -850,4 +850,204 @@ final class users_test extends route_testcase {
         $this->assertArrayHasKey('mailDisplay', $additional);
         $this->assertArrayHasKey('calendarType', $additional);
     }
+
+    public function test_update_required_scopes(): void {
+        $this->assert_route_required_scopes(
+            [['core_user:user:update:self'], ['core_user:user:update']],
+            [users::class, 'update_user'],
+        );
+    }
+
+    /**
+     * Send a request to update a user.
+     *
+     * @param \stdClass $user
+     * @param array|string $body The request, or a raw body
+     * @param array $headers
+     * @return \Psr\Http\Message\ResponseInterface
+     */
+    private function patch_user(
+        \stdClass $user,
+        array|string $body,
+        array $headers = [],
+    ): \Psr\Http\Message\ResponseInterface {
+        $this->add_class_routes_to_route_loader(users::class);
+
+        return $this->process_api_request(
+            'PATCH',
+            "/users/{$user->id}",
+            headers: $headers,
+            body: \GuzzleHttp\Psr7\Utils::streamFor(is_string($body) ? $body : json_encode($body)),
+        );
+    }
+
+    public function test_update_user(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user(['city' => 'Perth', 'institution' => 'Moodle', 'timezone' => 'UTC']);
+        $this->setAdminUser();
+
+        $response = $this->patch_user($user, ['profile' => ['city' => ''], 'firstName' => 'Alex', 'timeZonePreference' => null]);
+
+        $this->assert_valid_response($response);
+        $record = $DB->get_record('user', ['id' => $user->id]);
+        $this->assertSame(
+            ['', 'Alex', '99', 'Moodle'],
+            [$record->city, $record->firstname, $record->timezone, $record->institution],
+        );
+
+        // The response is the representation which GET returns, with the same ETag.
+        $get = $this->process_api_request('GET', "/users/{$user->id}");
+        $this->assertSame($this->decode_response($get, true), $this->decode_response($response, true));
+        $this->assertSame($get->getHeaderLine('ETag'), $response->getHeaderLine('ETag'));
+        $this->assertNull($this->decode_response($response, true)['timeZonePreference']);
+    }
+
+    public function test_update_every_field(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user(['auth' => 'manual', 'confirmed' => 1, 'suspended' => 0]);
+        $this->setAdminUser();
+        set_config('forcetimezone', 'Asia/Jakarta');
+        $changes = [
+            'username' => 'alex.student', 'idnumber' => 'STUDENT-001', 'firstName' => 'Alex', 'lastName' => 'Student',
+            'firstNamePhonetic' => 'Al-ex', 'lastNamePhonetic' => 'Stoo-dent', 'middleName' => 'Morgan',
+            'alternateName' => 'Al', 'email' => 'alex@example.com', 'mailFormat' => 0, 'mailDisplay' => 2,
+            'language' => 'en', 'calendarType' => 'gregorian', 'authenticationMethod' => 'nologin', 'confirmed' => true,
+            'suspended' => true, 'profileImageAlt' => 'Alex smiling', 'timeZonePreference' => 'Australia/Perth',
+        ];
+        $profile = [
+            'city' => 'Perth', 'country' => 'AU', 'institution' => 'Example University', 'department' => 'Computing',
+            'address' => '1 Example Road', 'description' => '<p>Hello</p>', 'descriptionFormat' => 1,
+            'phone' => '+61 8 0000 0000', 'mobilePhone' => '+61 400 000 000',
+        ];
+
+        $response = $this->patch_user($user, $changes + ['profile' => $profile]);
+        // The User representation has the profile fields at the top level.
+        $changes += $profile;
+
+        $this->assert_valid_response($response);
+        $item = $this->decode_response($response, true);
+        $written = array_intersect_key($item, $changes);
+        ksort($changes);
+        ksort($written);
+        $this->assertSame($changes, $written);
+        // The stored preference is kept, while the effective timezone follows the forced site timezone.
+        $this->assertSame('Asia/Jakarta', $item['timeZone']);
+    }
+
+    public function test_update_if_match(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user(['city' => 'Perth']);
+        $this->setAdminUser();
+        $this->add_class_routes_to_route_loader(users::class);
+        $etag = $this->process_api_request('GET', "/users/{$user->id}")->getHeaderLine('ETag');
+
+        $DB->set_field('user', 'institution', 'Changed elsewhere', ['id' => $user->id]);
+        $response = $this->patch_user($user, ['profile' => ['city' => 'Sydney']], ['If-Match' => $etag]);
+        $this->assert_exception_response($response, 412);
+        $this->assertSame('Perth', $DB->get_field('user', 'city', ['id' => $user->id]));
+
+        $etag = $this->process_api_request('GET', "/users/{$user->id}")->getHeaderLine('ETag');
+        $response = $this->patch_user($user, ['profile' => ['city' => 'Sydney']], ['If-Match' => $etag]);
+        $this->assert_valid_response($response);
+        $this->assertSame('Sydney', $DB->get_field('user', 'city', ['id' => $user->id]));
+
+        $response = $this->patch_user($user, ['profile' => ['city' => 'Hobart']], ['If-Match' => 'unquoted']);
+        $this->assert_invalid_parameter_response($response);
+        $this->assertSame('Sydney', $DB->get_field('user', 'city', ['id' => $user->id]));
+    }
+
+    public function test_update_invalid_input(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setAdminUser();
+
+        $response = $this->patch_user($user, '{}');
+        $this->assert_exception_response($response, 422);
+        $this->assertSame(['#/'], array_column($this->decode_response($response, true)['errors'], 'pointer'));
+
+        $response = $this->patch_user($user, ['email' => null, 'fullName' => 'X', 'customFields' => []]);
+        $this->assert_exception_response($response, 422);
+        $this->assertSame(
+            ['invalidvalue', 'readonlyfield', 'unknownfield'],
+            array_column($this->decode_response($response, true)['errors'], 'code'),
+        );
+
+        $this->assert_invalid_parameter_response($this->patch_user($user, ''));
+    }
+
+    public function test_update_values_are_named_for_the_client(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setAdminUser();
+
+        $response = $this->patch_user($user, ['lastName' => ' ', 'profile' => ['mobilePhone' => str_repeat('1', 30)]]);
+
+        $this->assert_exception_response($response, 422);
+        $this->assertSame(
+            ['#/lastName', '#/profile/mobilePhone'],
+            array_column($this->decode_response($response, true)['errors'], 'pointer'),
+        );
+    }
+
+    public function test_update_conflict(): void {
+        $this->resetAfterTest();
+        $this->getDataGenerator()->create_user(['username' => 'taken']);
+        $user = $this->getDataGenerator()->create_user();
+        $this->setAdminUser();
+
+        $response = $this->patch_user($user, ['username' => 'taken']);
+
+        $this->assert_exception_response($response, 409);
+        $this->assertSame('usernameexists', $this->decode_response($response, true)['errors'][0]['code']);
+    }
+
+    public function test_update_own_account(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        $this->assert_valid_response($this->patch_user($user, ['profile' => ['city' => 'Perth']]));
+        $this->assert_access_denied_response($this->patch_user($user, ['email' => 'new@example.com']));
+        $this->assertSame($user->email, $DB->get_field('user', 'email', ['id' => $user->id]));
+    }
+
+    public function test_update_user_who_cannot_be_seen(): void {
+        $this->resetAfterTest();
+        $other = $this->getDataGenerator()->create_user();
+        $this->setUser($this->getDataGenerator()->create_user());
+
+        $this->assert_not_found_response($this->patch_user($other, ['profile' => ['city' => 'Perth']]));
+    }
+
+    public function test_update_is_documented(): void {
+        $spec = new \core\router\schema\specification();
+        $route = \core\router\route::from_reflection(
+            new \ReflectionClass(users::class),
+            new \ReflectionMethod(users::class, 'update_user'),
+        );
+
+        $operation = $spec->get_openapi_schema_for_route($route, 'core_user', '/users/{userId}')->patch;
+
+        $this->assertEqualsCanonicalizing([200, 400, 403, 404, 409, 412, 422], array_keys($operation->responses));
+        $this->assertTrue($operation->requestBody->required);
+        $this->assertSame(
+            (new \core\router\schema\objects\etag())->get_reference(),
+            $operation->responses[200]->headers['ETag']->{'$ref'},
+        );
+        $this->assertContains(
+            (new \core\router\schema\parameters\if_match())->get_reference(),
+            array_map(fn ($parameter) => $parameter->{'$ref'} ?? null, $operation->parameters),
+        );
+
+        foreach ($operation->requestBody->content->{'application/json'}->examples as $name => $example) {
+            $value = json_decode(json_encode($example->value), true);
+            $this->assertSame($value, (new \core_user\route\schema\user_update())->validate_data($value), $name);
+        }
+    }
 }
