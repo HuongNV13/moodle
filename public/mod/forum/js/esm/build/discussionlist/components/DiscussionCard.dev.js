@@ -10,24 +10,57 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  */
 import { useId } from "react";
 import { Card } from "@moodle/lms/mod_forum/local/mds/Card";
-function DiscussionCard({ summary }) {
+import DiscussionBadges, { isTimedHidden } from "@moodle/lms/mod_forum/discussionlist/components/DiscussionBadges";
+import DiscussionUnread from "@moodle/lms/mod_forum/discussionlist/components/DiscussionUnread";
+function DiscussionCard({ summary, tracked }) {
   const titleId = useId();
   const { discussion } = summary;
-  return /* @__PURE__ */ jsxDEV("article", { className: "mod_forum-discussioncard", "aria-labelledby": titleId, children: /* @__PURE__ */ jsxDEV(Card, { children: /* @__PURE__ */ jsxDEV("h2", { className: "mod_forum-discussioncard-title", children: /* @__PURE__ */ jsxDEV("a", { id: titleId, href: discussion.urls.view, dangerouslySetInnerHTML: { __html: discussion.name } }, void 0, false, {
+  const classes = ["mod_forum-discussioncard"];
+  if (isTimedHidden(discussion)) {
+    classes.push("mod_forum-discussioncard-timedhidden");
+  }
+  return /* @__PURE__ */ jsxDEV("article", { className: classes.join(" "), "aria-labelledby": titleId, children: /* @__PURE__ */ jsxDEV(Card, { children: [
+    /* @__PURE__ */ jsxDEV(DiscussionBadges, { discussion }, void 0, false, {
+      fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
+      lineNumber: 62,
+      columnNumber: 17
+    }, this),
+    /* @__PURE__ */ jsxDEV("h2", { className: "mod_forum-discussioncard-title", children: /* @__PURE__ */ jsxDEV("a", { id: titleId, href: discussion.urls.view, dangerouslySetInnerHTML: { __html: discussion.name } }, void 0, false, {
+      fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
+      lineNumber: 65,
+      columnNumber: 21
+    }, this) }, void 0, false, {
+      fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
+      lineNumber: 63,
+      columnNumber: 17
+    }, this),
+    /* @__PURE__ */ jsxDEV("div", { className: "mod_forum-discussioncard-footer", children: /* @__PURE__ */ jsxDEV(
+      DiscussionUnread,
+      {
+        unread: summary.unread,
+        tracked,
+        href: discussion.urls.viewfirstunread ?? discussion.urls.view
+      },
+      void 0,
+      false,
+      {
+        fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
+        lineNumber: 68,
+        columnNumber: 21
+      },
+      this
+    ) }, void 0, false, {
+      fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
+      lineNumber: 67,
+      columnNumber: 17
+    }, this)
+  ] }, void 0, true, {
     fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
-    lineNumber: 53,
-    columnNumber: 21
-  }, this) }, void 0, false, {
-    fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
-    lineNumber: 51,
-    columnNumber: 17
-  }, this) }, void 0, false, {
-    fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
-    lineNumber: 50,
+    lineNumber: 61,
     columnNumber: 13
   }, this) }, void 0, false, {
     fileName: "public/mod/forum/js/esm/src/discussionlist/components/DiscussionCard.tsx",
-    lineNumber: 49,
+    lineNumber: 60,
     columnNumber: 9
   }, this);
 }
