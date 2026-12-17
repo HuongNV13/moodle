@@ -24,6 +24,7 @@
     Example context (json):
     {
         "url": "#",
+        "uservisible": true,
         "pluginname": "File",
         "textclasses": "",
         "modname": "resource",
@@ -59,6 +60,15 @@
         <div class="activitytitle {{textclasses}} modtype_{{modname}} position-relative align-self-start">
             <div class="activityname">
                 {{#activityname}}
+                    {{! The title is the rename trigger when editing, so the card opens the activity from its own link. }}
+                    {{! The inplace editable only exports its component when the title can be renamed. }}
+                    {{#component}}
+                        {{#uservisible}}
+                            <a href="{{url}}" class="stretched-link activity-open-link">
+                                <span class="visually-hidden">{{value}}</span>
+                            </a>
+                        {{/uservisible}}
+                    {{/component}}
                     {{$ core/inplace_editable }}
                         {{> core/inplace_editable }}
                     {{/ core/inplace_editable }}

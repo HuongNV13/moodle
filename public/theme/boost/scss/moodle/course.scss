@@ -704,7 +704,8 @@ button.section-collapsemenu {
 
 .activity-item:has(> .activity-drag-handle:not(.d-none)) {
     position: relative;
-    cursor: auto;
+    // Only the handle drags the card, the rest of the card opens the activity.
+    cursor: pointer;
     > .activity-drag-handle {
         position: absolute;
         top: $activity-item-padding;
@@ -722,6 +723,23 @@ button.section-collapsemenu {
     }
     > .activity-grid.noname-grid {
         grid-template-rows: minmax($activity-controls-height, auto);
+    }
+}
+
+// The activity link covers the whole card while editing, so clicking the card opens the activity.
+// The controls of the card are placed over the link to keep their own action.
+.editing .activity-item:not(:has(.delegated-section)) {
+    position: relative;
+    .activitytitle {
+        // The link is stretched to the card, not to the title.
+        position: static !important; // stylelint-disable-line declaration-no-important
+    }
+    :is(a, button, input, select, textarea, label, [role="button"]):not(.stretched-link) {
+        position: relative;
+        z-index: 2;
+    }
+    > .activity-drag-handle {
+        z-index: 2;
     }
 }
 
