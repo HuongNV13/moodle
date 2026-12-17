@@ -263,4 +263,74 @@ final class helper_test extends \advanced_testcase {
             ],
         ];
     }
+
+    /**
+     * Test that rendered messaging widget headings follow the expected hierarchy.
+     *
+     * @param bool $isdrawer Whether to render the message drawer or the full message index page.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('render_messaging_widget_heading_hierarchy_provider')]
+    public function test_render_messaging_widget_heading_hierarchy(bool $isdrawer): void {
+        global $PAGE;
+
+        set_config('messaging', 1);
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        $PAGE->set_url('/message/index.php');
+        $PAGE->set_context(\core\context\user::instance($user->id));
+
+        $html = \core_message\helper::render_messaging_widget($isdrawer);
+        $this->assertNotEmpty($html);
+
+        // Suppress libxml warnings for HTML5 elements while inspecting rendered markup.
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $dom = new \DOMDocument();
+            $dom->loadHTML('<?xml encoding="utf-8" ?>' . $html);
+            $xpath = new \DOMXPath($dom);
+
+            // Verify the visually-hidden level-2 heading for the messaging container.
+            $drawerheading = $xpath->query('//h2[contains(@class, "visually-hidden")]');
+            $this->assertCount(1, $drawerheading);
+            $this->assertSame(get_string('messagingcategory', 'admin'), trim($drawerheading->item(0)->textContent));
+
+            // Verify the level-2 headings for the Settings and Contacts views.
+            $settingsheading = $xpath->query('//div[@data-region="view-settings"]//h2');
+            $this->assertCount(1, $settingsheading);
+            $this->assertSame(get_string('settings', 'core'), trim($settingsheading->item(0)->textContent));
+
+            $contactsheading = $xpath->query('//div[@data-region="view-contacts"]//h2');
+            $this->assertCount(1, $contactsheading);
+            $this->assertSame(get_string('contacts', 'core_message'), trim($contactsheading->item(0)->textContent));
+
+            // Verify that each overview section collapse button is wrapped in a level-3 heading.
+            $sections = [
+                'view-overview-favourites',
+                'view-overview-group-messages',
+                'view-overview-messages',
+            ];
+            foreach ($sections as $region) {
+                $sectionheadings = $xpath->query(
+                    "//div[@data-region='{$region}']//div[@data-region='toggle']/h3/button[@data-bs-toggle='collapse']"
+                );
+                $this->assertCount(1, $sectionheadings, "Expected h3 collapse heading for section {$region}");
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
+    /**
+     * Data provider for test_render_messaging_widget_heading_hierarchy.
+     *
+     * @return array
+     */
+    public static function render_messaging_widget_heading_hierarchy_provider(): array {
+        return [
+            'Message drawer' => [true],
+            'Message index page' => [false],
+        ];
+    }
 }
