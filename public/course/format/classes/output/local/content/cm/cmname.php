@@ -108,6 +108,7 @@ class cmname implements named_templatable, renderable {
 
         $data = [
             'url' => $mod->url,
+            'uservisible' => $mod->uservisible,
             'modname' => $mod->modname,
             'textclasses' => $displayoptions['textclasses'] ?? '',
             'activityicon' => $this->get_icon_data($output),

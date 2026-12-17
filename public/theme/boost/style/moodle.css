@@ -37466,7 +37466,7 @@ button.section-collapsemenu:hover .collapsemenu-text {
 /* Activity card drag handle */
 .activity-item:has(> .activity-drag-handle:not(.d-none)) {
   position: relative;
-  cursor: auto;
+  cursor: pointer;
 }
 .activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-drag-handle {
   position: absolute;
@@ -37485,6 +37485,20 @@ button.section-collapsemenu:hover .collapsemenu-text {
 }
 .activity-item:has(> .activity-drag-handle:not(.d-none)) > .activity-grid.noname-grid {
   grid-template-rows: minmax(1.75rem, auto);
+}
+
+.editing .activity-item:not(:has(.delegated-section)) {
+  position: relative;
+}
+.editing .activity-item:not(:has(.delegated-section)) .activitytitle {
+  position: static !important;
+}
+.editing .activity-item:not(:has(.delegated-section)) :is(a, button, input, select, textarea, label, [role=button]):not(.stretched-link) {
+  position: relative;
+  z-index: 2;
+}
+.editing .activity-item:not(:has(.delegated-section)) > .activity-drag-handle {
+  z-index: 2;
 }
 
 /* Dividers */
