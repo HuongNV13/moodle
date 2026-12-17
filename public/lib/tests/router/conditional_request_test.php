@@ -202,7 +202,12 @@ final class conditional_request_test extends \advanced_testcase {
 
         $write = $describe('write');
         $this->assertArrayHasKey(412, $write->responses);
-        $this->assertStringContainsString('If-Match', $write->description);
+        $this->assertStringEndsWith(
+            // phpcs:ignore moodle.Strings.ForbiddenStrings.Found
+            "If an 'If-Match' header is supplied, the change is only applied if it matches the current `ETag` of the"
+                . ' resource, otherwise the request fails with a 412 Precondition Failed response.',
+            $write->description,
+        );
         $this->assertArrayNotHasKey(304, $write->responses);
         $ifmatch = new schema\parameters\if_match();
         $this->assertContains($ifmatch->get_reference(), array_column($write->parameters, '$ref'));
