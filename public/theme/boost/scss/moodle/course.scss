@@ -149,6 +149,10 @@ button.section-collapsemenu {
         .course-section-header:has(.icons-collapse-expand) ~ .course-content-item-content > [data-for="sectioninfo"] {
             padding-left: calc(#{$icon-height} + #{map-get($spacers, 6)});
         }
+        // The drag handle takes some more space before the title.
+        .course-section-header:has(> .section-drag-handle:not(.d-none)):has(.icons-collapse-expand) ~ .course-content-item-content > [data-for="sectioninfo"] {
+            padding-left: calc(#{$icon-height} + #{map-get($spacers, 6)} + 1.5rem + #{$mds-spacing-xs});
+        }
     }
 
     // Highlighted section.
@@ -184,7 +188,8 @@ button.section-collapsemenu {
         }
     }
 
-    .course-section-header.draggable {
+    // Sections with a drag handle are dragged from it, so the header does not show the move cursor.
+    .course-section-header.draggable:not(:has(> .section-drag-handle)) {
         cursor: move;
     }
 
@@ -698,6 +703,16 @@ button.section-collapsemenu {
 
 .section .draggable .activity-item .dragicon {
     display: none;
+}
+
+/* Section header drag handle */
+
+.course-section-header > .section-drag-handle {
+    // The handle takes the leading slot of the header, before the collapse button (like the bulk checkbox).
+    display: flex;
+    align-items: center;
+    align-self: center;
+    margin-right: $mds-spacing-xs;
 }
 
 /* Activity card drag handle */

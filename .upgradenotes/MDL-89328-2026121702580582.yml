@@ -1,0 +1,9 @@
+issueNumber: MDL-89328
+notes:
+  core_courseformat:
+    - message: >-
+        The `core_courseformat/local/courseeditor/dndsectionitem` component now
+        supports drag handles. A component extending it can override the new
+        `getDragHandle()` method to return its handle, so the element is only
+        draggable while the handle is pressed.
+      type: improved

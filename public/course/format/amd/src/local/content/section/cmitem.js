@@ -41,6 +41,7 @@ export default class extends DndCmItem {
             CARD: `[data-region='activity-card']`,
             DRAGICON: `.editing_move`,
             DRAGHANDLE: `:scope > [data-region='activity-card'] > [data-for='cmDragHandle']`,
+            SECTIONDRAGHANDLE: `:scope > [data-region='activity-card'] [data-for='sectionDragHandle']`,
             INPLACEEDITABLE: `[data-itemtype="activityname"] > .quickeditlink`,
         };
         // Most classes will be loaded later by DndCmItem.
@@ -79,10 +80,13 @@ export default class extends DndCmItem {
     /**
      * Get the activity card drag handle (not the ones from nested cards).
      *
+     * A subsection has no activity handle, it is moved from the handle of its section header.
+     *
      * @returns {HTMLElement|null}
      */
     getDragHandle() {
-        return this.element.querySelector(this.selectors.DRAGHANDLE);
+        return this.element.querySelector(this.selectors.DRAGHANDLE)
+            ?? this.element.querySelector(this.selectors.SECTIONDRAGHANDLE);
     }
 
     /**

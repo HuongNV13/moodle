@@ -121,6 +121,47 @@ class header implements named_templatable, renderable {
         // Delegated sections in main course page need to have h4 tag, h3 otherwise.
         $data->headinglevel = ($section->get_component_instance() && is_null($format->get_sectionid())) ? 4 : 3;
 
+        $this->add_drag_handle_data($data);
+
         return $data;
+    }
+
+    /**
+     * Add the data of the drag handle, displayed in the leading slot of the header.
+     *
+     * Only sections that can be moved get a handle. Delegated sections are moved as the activity that owns them.
+     *
+     * @param stdClass $data the template data to modify
+     */
+    protected function add_drag_handle_data(stdClass $data): void {
+        $format = $this->format;
+        $section = $this->section;
+
+        if (
+            !$data->editing
+            || !$format->supports_components()
+            || $section->section == 0
+            || (!$section->is_delegated() && $section->section > $format->get_last_section_number())
+            || $format->get_sectionnum() !== null
+            || !is_null($format->get_sectionid())
+        ) {
+            return;
+        }
+
+        $delegate = $section->get_component_instance();
+        if ($delegate) {
+            $data->draghandle = (object)[
+                'action' => 'moveCm',
+                'id' => $delegate->get_cm()->id,
+            ];
+            return;
+        }
+
+        if (has_capability('moodle/course:movesections', $format->get_context())) {
+            $data->draghandle = (object)[
+                'action' => 'moveSection',
+                'id' => $section->id,
+            ];
+        }
     }
 }

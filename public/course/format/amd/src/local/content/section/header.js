@@ -42,6 +42,7 @@ export default class extends DndSectionItem {
             BULKSELECT: `[data-for='sectionBulkSelect']`,
             BULKCHECKBOX: `[data-bulkcheckbox]`,
             CHEVRON: `[data-for='sectiontoggler']`,
+            DRAGHANDLE: `:scope > [data-for='sectionDragHandle']`,
         };
         this.classes = {
             HIDE: 'd-none',
@@ -62,6 +63,15 @@ export default class extends DndSectionItem {
     stateReady(state) {
         this.configDragDrop(this.id, state, this.fullregion);
         this._refreshBulk({state});
+    }
+
+    /**
+     * Get the section drag handle.
+     *
+     * @returns {HTMLElement|null}
+     */
+    getDragHandle() {
+        return this.element.querySelector(this.selectors.DRAGHANDLE);
     }
 
     /**
@@ -123,6 +133,8 @@ export default class extends DndSectionItem {
         }
         // For now, dragging elements in bulk is not possible.
         this.setDraggable(!bulk.enabled);
+        // The handle shares the leading slot of the header with the bulk checkbox.
+        this.getDragHandle()?.classList.toggle(this.classes.HIDE, bulk.enabled || this.dragdrop === undefined);
         this.getElement(this.selectors.BULKSELECT)?.classList.toggle(this.classes.HIDE, !bulk.enabled);
 
         const disabled = !this._isSectionBulkEnabled(bulk);
