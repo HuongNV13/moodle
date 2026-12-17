@@ -16,6 +16,7 @@
 
 namespace core;
 
+use core\tests\environment as environment_tester;
 use environment_results;
 
 /**
@@ -239,5 +240,179 @@ END;
 
         $this->assertFalse(restrict_php_version($result, $restrictedversion),
             'restrict_php_version returns false if the current version is less than the restricted version');
+    }
+
+    /**
+     * Test the Composer checks when Composer is not (fully) installed.
+     *
+     * @covers \core\environment::check_composer_dependencies_installed
+     * @covers \core\environment::check_composer_developer_dependencies_not_installed
+     * @dataProvider composer_error_states_provider
+     * @param array $fs
+     * @param string $expectedfeedback
+     */
+    public function test_composer_not_installed_cases(
+        array $fs = [],
+        string $expectedfeedback = 'composernotfound'
+    ): void {
+        \org\bovigo\vfs\vfsStream::setup('root', null, $fs);
+        environment_tester::set_vendor_path(\org\bovigo\vfs\vfsStream::url('root/vendor'));
+
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_dependencies_installed($result);
+        $this->assertEquals($expectedfeedback, $result->getFeedbackStr());
+
+        // Check that the developer dependencies tests do not error in these conditions.
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_developer_dependencies_not_installed($result);
+        $this->assertNull($result);
+    }
+
+    /**
+     * Data provider for test_composer_not_installed_cases.
+     *
+     * @return \Generator
+     */
+    public static function composer_error_states_provider(): \Generator {
+        yield 'composer vendor directory not found' => [
+            'fs' => [],
+            'expectedfeedback' => 'composernotfound',
+        ];
+        yield 'composer autoload file not found' => [
+            'fs' => [
+                'vendor' => [],
+            ],
+            'expectedfeedback' => 'composernotfound',
+        ];
+        yield 'composer installed data not found' => [
+            'fs' => [
+                'vendor' => [
+                    'autoload.php' => '',
+                ],
+            ],
+            'expectedfeedback' => 'composernotfound',
+        ];
+    }
+
+    /**
+     * Test the Composer installed check passes when the expected files are present.
+     *
+     * @covers \core\environment::check_composer_dependencies_installed
+     */
+    public function test_composer_installed(): void {
+        \org\bovigo\vfs\vfsStream::setup('root', null, [
+            'vendor' => [
+                'autoload.php' => '',
+                'composer' => [
+                    'installed.php' => '',
+                ],
+            ],
+        ]);
+
+        environment_tester::set_vendor_path(\org\bovigo\vfs\vfsStream::url('root/vendor'));
+
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_dependencies_installed($result);
+        $this->assertNull($result);
+    }
+
+    /**
+     * Test developer dependencies are reported when installed in production mode.
+     *
+     * @covers \core\environment::check_composer_developer_dependencies_not_installed
+     */
+    public function test_composer_dev_installed(): void {
+        \org\bovigo\vfs\vfsStream::setup('root', null, [
+            'vendor' => [
+                'autoload.php' => '',
+                'composer' => [
+                    'installed.php' => '<?php return ["root" => ["dev" => true]];',
+                ],
+            ],
+        ]);
+        environment_tester::set_vendor_path(\org\bovigo\vfs\vfsStream::url('root/vendor'));
+        environment_tester::set_developer_mode(false);
+
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_developer_dependencies_not_installed($result);
+        $this->assertEquals('composerdeveloperdependenciesinstalled', $result->getFeedbackStr());
+
+        // Check that the dependencies tests do not error in these conditions.
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_dependencies_installed($result);
+        $this->assertNull($result);
+    }
+
+    /**
+     * Test developer dependencies are accepted in developer mode.
+     *
+     * @covers \core\environment::check_composer_developer_dependencies_not_installed
+     */
+    public function test_composer_dev_installed_with_developer_mode(): void {
+        \org\bovigo\vfs\vfsStream::setup('root', null, [
+            'vendor' => [
+                'autoload.php' => '',
+                'composer' => [
+                    'installed.php' => '<?php return ["root" => ["dev" => true]];',
+                ],
+            ],
+        ]);
+        environment_tester::set_vendor_path(\org\bovigo\vfs\vfsStream::url('root/vendor'));
+        environment_tester::set_developer_mode(true);
+
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_developer_dependencies_not_installed($result);
+        $this->assertNull($result);
+
+        // Check that the dependencies tests do not error in these conditions.
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_dependencies_installed($result);
+        $this->assertNull($result);
+    }
+
+    /**
+     * Test no developer dependencies are reported when only production dependencies are installed.
+     *
+     * @covers \core\environment::check_composer_developer_dependencies_not_installed
+     */
+    public function test_composer_dev_not_installed(): void {
+        \org\bovigo\vfs\vfsStream::setup('root', null, [
+            'vendor' => [
+                'autoload.php' => '',
+                'composer' => [
+                    'installed.php' => '<?php return ["root" => ["dev" => false]];',
+                ],
+            ],
+        ]);
+        environment_tester::set_vendor_path(\org\bovigo\vfs\vfsStream::url('root/vendor'));
+        environment_tester::set_developer_mode(false);
+
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_developer_dependencies_not_installed($result);
+        $this->assertNull($result);
+
+        // Check that the dependencies tests do not error in these conditions.
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_composer_dependencies_installed($result);
+        $this->assertNull($result);
+    }
+
+    /**
+     * Test the router configuration check.
+     *
+     * @covers \core\environment::check_router_configuration
+     */
+    public function test_router_configuration(): void {
+        global $CFG;
+        $this->resetAfterTest();
+
+        $CFG->routerconfigured = false;
+        $result = new environment_results('custom_check');
+        $result = environment_tester::check_router_configuration($result);
+        $this->assertEquals('routernotconfigured', $result->getFeedbackStr());
+
+        $CFG->routerconfigured = true;
+        $result = new environment_results('custom_check');
+        $this->assertNull(environment_tester::check_router_configuration($result));
     }
 }
