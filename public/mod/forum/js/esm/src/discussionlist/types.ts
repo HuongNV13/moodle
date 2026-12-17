@@ -187,3 +187,18 @@ export type DiscussionListResponse = {
     sortOrder: DiscussionSortOrder;
     sortDirection: SortDirection;
 };
+
+/** Response of mod_forum_set_lock_state. */
+export type LockDiscussionResponse = {
+    id: number;
+    locked: boolean;
+    times: {
+        locked: number;
+    };
+};
+
+/** Response of PATCH mod_forum discussions/{discussionId} with read set to true. */
+export type MarkDiscussionReadResponse = {
+    discussionId: number;
+    read: boolean;
+};
