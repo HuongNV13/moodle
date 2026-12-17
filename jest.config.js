@@ -34,5 +34,16 @@ module.exports = {
     collectCoverageFrom: [
         '**/esm/src/**/*.{ts,tsx}',
         '!**/*.d.ts',
+        // Its only line is a native import() of an import-map specifier, which Jest cannot run.
+        '!public/lib/js/esm/src/importModule.ts',
     ],
+    // Enforced whenever coverage is collected, as CI does with `npm test -- --coverage`.
+    coverageThreshold: {
+        global: {
+            statements: 95,
+            branches: 86,
+            functions: 95,
+            lines: 95,
+        },
+    },
 };

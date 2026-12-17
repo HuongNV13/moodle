@@ -31,4 +31,4 @@ jobs:
         run: npm install
 
       - name: Running Jest tests
-        run: npm test -- ${{ inputs.jest_options }}
+        run: npm test -- --coverage ${{ inputs.jest_options }}
