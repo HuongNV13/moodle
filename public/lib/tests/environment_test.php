@@ -153,4 +153,18 @@ final class environment_test extends \advanced_testcase {
         $result = environment_tester::check_composer_dependencies_installed($result);
         $this->assertNull($result);
     }
+
+    public function test_router_configuration(): void {
+        global $CFG;
+        $this->resetAfterTest();
+
+        $CFG->routerconfigured = false;
+        $result = new \environment_results('custom_check');
+        $result = environment_tester::check_router_configuration($result);
+        $this->assertEquals('routernotconfigured', $result->getFeedbackStr());
+
+        $CFG->routerconfigured = true;
+        $result = new \environment_results('custom_check');
+        $this->assertNull(environment_tester::check_router_configuration($result));
+    }
 }

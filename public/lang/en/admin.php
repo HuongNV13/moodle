@@ -1215,6 +1215,7 @@ $string['riskspamshort'] = 'Spam risk';
 $string['riskxss'] = 'Users could add files and texts that allow cross-site scripting (XSS)';
 $string['riskxssshort'] = 'XSS risk';
 $string['roleswithexceptions'] = '{$a->roles}, with {$a->exceptions}';
+$string['routernotconfigured'] = 'The router is not configured.';
 $string['rssglobaldisabled'] = 'Disabled at site level';
 $string['save'] = 'Save';
 $string['savechanges'] = 'Save changes';
