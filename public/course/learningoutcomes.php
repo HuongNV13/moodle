@@ -48,17 +48,7 @@ echo $OUTPUT->heading($title);
 if (empty($CFG->enableoutcomes)) {
     echo $OUTPUT->notification(get_string('outcomesdisabled', 'grades'), \core\output\notification::NOTIFY_INFO);
 } else {
-    // Build the manage learning outcomes button.
-    $manageoutcomesbutton = null;
-    if (has_capability('moodle/grade:manageoutcomes', $context)) {
-        $manageoutcomeslink = new moodle_url('/grade/edit/outcome/index.php', ['id' => $course->id]);
-        $manageoutcomesbutton = new single_button(
-            url: $manageoutcomeslink,
-            label: get_string('managelearningoutcomes', 'course'),
-            method: 'get',
-            type: single_button::BUTTON_PRIMARY,
-        );
-    }
+    $canmanage = has_capability('moodle/grade:manageoutcomes', $context);
 
     // Fetch all outcomes.
     $outcomes = grade_outcome::fetch_all_available($course->id);
@@ -67,32 +57,45 @@ if (empty($CFG->enableoutcomes)) {
     $recommendedalert = \core_course\output\learning_outcomes_alert::recommended_minimum_reminder($course, count($outcomes));
     $recommendedalert = $recommendedalert ? $OUTPUT->render($recommendedalert) : null;
 
-    if (empty($outcomes)) {
-        echo $OUTPUT->notification(get_string('nolearningoutcomesincourse', 'core_course'), \core\output\notification::NOTIFY_INFO);
-        // Allow new learning outcomes to be added when there are none.
-        if (!empty($manageoutcomesbutton)) {
-            echo $OUTPUT->render($manageoutcomesbutton);
-        }
-        // Show the recommended alert if it is set.
-        if (!empty($recommendedalert)) {
-            echo $recommendedalert;
-        }
-    } else {
-        $modinfo = get_fast_modinfo($course);
-        $format = course_get_format($course);
-        $cmitemclass = $format->get_output_classname('content\\section\\cmitem');
+    $modinfo = get_fast_modinfo($course);
+    $format = course_get_format($course);
+    $cmitemclass = $format->get_output_classname('content\\section\\cmitem');
 
-        $templatedata = [
-            'outcomes' => [],
-            'manageoutcomesbutton' => $manageoutcomesbutton ? $manageoutcomesbutton->export_for_template($OUTPUT) : null,
-            'recommendedalert' => $recommendedalert,
-        ];
+    $hasoutcomes = !empty($outcomes);
 
+    $templatedata = [
+        'courseid' => $course->id,
+        // The introduction describes a list of learning outcomes, so it is only shown to a student once
+        // the course has some.
+        'intro' => $canmanage
+            ? get_string('learningoutcomesintromanage', 'core_course')
+            : ($hasoutcomes ? get_string('learningoutcomesintro', 'core_course') : null),
+        'actionbar' => $canmanage
+            ? $OUTPUT->render(new \core_course\output\learningoutcomes\action_bar($course->id))
+            : null,
+        'hasoutcomes' => $hasoutcomes,
+        // The empty state invites the reader to add learning outcomes, so a student is simply told that
+        // the course has none instead.
+        'canmanage' => $canmanage,
+        'nooutcomesnotification' => $canmanage ? null : $OUTPUT->notification(
+            get_string('nolearningoutcomesincourse', 'core_course'),
+            \core\output\notification::NOTIFY_INFO,
+        ),
+        // The design breaks the empty-state help after the first sentence. Keeping the break in the
+        // language string allows translators to adjust it along with the sentence order.
+        'nooutcomeshelp' => $canmanage ? nl2br(get_string('nolearningoutcomesincourse_info', 'core_course')) : null,
+        'outcomes' => [],
+        'recommendedalert' => $recommendedalert,
+    ];
+
+    if (!empty($outcomes)) {
         foreach ($outcomes as $outcome) {
             $outcomename = $outcome->get_name();
             $outcomedata = [
                 'id' => $outcome->id,
                 'name' => $outcomename,
+                // Set below, once the activity list the menu depends on has been built.
+                'controlmenu' => null,
                 'header' => [
                     'id' => $outcome->id,
                     'num' => $outcome->id,
@@ -176,11 +179,24 @@ if (empty($CFG->enableoutcomes)) {
                 $outcomedata['cmlist']['hascms'] = true;
             }
 
+            if ($canmanage) {
+                // The activities listed above are the ones removing the learning outcome would
+                // unlink, so the menu is given their count rather than looking the mapping up
+                // again and counting activities the page left out.
+                $outcomedata['controlmenu'] = $OUTPUT->render(
+                    new \core_course\output\learningoutcomes\control_menu(
+                        $outcome,
+                        $course->id,
+                        count($outcomedata['cmlist']['cms']),
+                    ),
+                );
+            }
+
             $templatedata['outcomes'][] = $outcomedata;
         }
-
-        echo $OUTPUT->render_from_template('core_course/learningoutcomes', $templatedata);
     }
+
+    echo $OUTPUT->render_from_template('core_course/learningoutcomes', $templatedata);
 }
 
 echo $OUTPUT->footer();

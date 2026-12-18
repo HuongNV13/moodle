@@ -241,6 +241,28 @@ class grade_outcome extends grade_object {
     }
 
     /**
+     * Whether this learning outcome is used for grading in a course.
+     *
+     * Outcomes with a scale can have grades recorded against them through grade items,
+     * which may belong to activities or exist independently in the gradebook. Outcomes
+     * without a scale have no grades.
+     *
+     * Only grade items in the given course are considered.
+     *
+     * @param int $courseid The course the learning outcome would be removed from.
+     * @return bool True when removing it would take grades with it.
+     */
+    public function is_graded_in_course(int $courseid): bool {
+        global $DB;
+
+        if (empty($this->scaleid)) {
+            return false;
+        }
+
+        return $DB->record_exists('grade_items', ['courseid' => $courseid, 'outcomeid' => $this->id]);
+    }
+
+    /**
      * Records this object in the Database, sets its id to the returned value, and returns that value.
      * If successful this function also fetches the new object data from database and stores it
      * in object properties.
@@ -433,6 +455,20 @@ class grade_outcome extends grade_object {
         return $result;
     }
 
+    /**
+     * Get the site-wide learning outcomes not yet used by a course.
+     *
+     * These are the learning outcomes that can still be added to the course.
+     *
+     * @param int $courseid The course the learning outcomes would be added to.
+     * @return grade_outcome[] Indexed by learning outcome id, empty when there is nothing to add.
+     */
+    public static function fetch_all_addable_to_course(int $courseid): array {
+        return array_diff_key(
+            self::fetch_all_global() ?: [],
+            self::fetch_all_available($courseid),
+        );
+    }
 
     /**
      * Returns the most descriptive field for this object. This is a standard method used
