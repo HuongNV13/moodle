@@ -52,17 +52,23 @@ final class user_scope_test extends \advanced_testcase {
         }
         $request = $request->withParsedBody($body);
 
-        \core\di::get($handler)->{$method}(new Response(), $request, $target);
+        // Services a handler takes after the target, such as the user updater, come from DI as the router's would.
+        $services = array_map(
+            fn (\ReflectionParameter $parameter) => \core\di::get($parameter->getType()->getName()),
+            array_slice((new \ReflectionMethod($handler, $method))->getParameters(), 3),
+        );
+        \core\di::get($handler)->{$method}(new Response(), $request, $target, ...$services);
     }
 
     /**
      * Data provider for handler tests.
      *
-     * @return array{"user read": array}
+     * @return array{"user read": array, "user update": array}
      */
     public static function handlers_provider(): array {
         return [
             'user read' => [users::class, 'get_user', 'read', []],
+            'user update' => [users::class, 'update_user', 'update', ['profile' => ['city' => 'Perth']]],
         ];
     }
 

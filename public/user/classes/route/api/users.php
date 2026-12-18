@@ -36,12 +36,15 @@ use core\router\util;
 use core_user\local\user_creator;
 use core_user\local\user_representation;
 use core_user\local\user_scope_check_trait;
+use core_user\local\user_updater;
 use core_user\local\visible_user_finder;
 use core_user\route\requests\user_creation_request;
+use core_user\route\requests\user_update_request;
 use core_user\route\responses\user_collection_response;
 use core_user\route\responses\user_creation_receipt_response;
 use core_user\route\responses\user_response;
 use core_user\route\schema\user_creation;
+use core_user\route\schema\user_update;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -163,13 +166,7 @@ class users {
 
         $this->require_read_scope_for($request, $userId);
 
-        $item = $this->representation->get_core_visible($userId);
-        if ($item === null) {
-            // Do not reveal the existence of users which the current user cannot see.
-            throw new not_found_exception('user', (string) $userId->id);
-        }
-
-        return conditional_request::respond($request, $response, $item);
+        return conditional_request::respond($request, $response, $this->get_visible($userId));
     }
 
     /**
@@ -221,5 +218,80 @@ class users {
             $request,
             $response->withStatus(201)->withHeader('Location', $location->out(false)),
         );
+    }
+
+    /**
+     * Update a user.
+     *
+     * @param ResponseInterface $response
+     * @param ServerRequestInterface $request
+     * @param \stdClass $userId
+     * @param user_updater $updater
+     * @return payload_response
+     */
+    #[route(
+        path: '/{userId}',
+        title: 'Update a user',
+        description: 'Update the supplied account and standard profile fields of a user. Omitted fields are unchanged.'
+            . ' The same permissions and authentication plugin field locks apply as when editing a profile in Moodle,'
+            . ' and only the Moodle account changes, not any account with an external identity provider.',
+        method: ['PATCH'],
+        pathtypes: [
+            new path_user(name: 'userId'),
+        ],
+        requestbody: new user_update_request(),
+        responses: [
+            new user_response(),
+            new access_denied_response(),
+            new conflict_response(),
+            new unprocessable_entity_response(),
+        ],
+    )]
+    #[etag]
+    #[scopeset(
+        new \core_user\route\scope\user\update_self(),
+    )]
+    #[scopeset(
+        new \core_user\route\scope\user\update(),
+    )]
+    public function update_user(
+        ResponseInterface $response,
+        ServerRequestInterface $request,
+        \stdClass $userId,
+        user_updater $updater,
+    ): payload_response {
+        global $PAGE;
+
+        $PAGE->set_context(\core\context\system::instance());
+
+        $this->require_update_scope_for($request, $userId);
+        $this->get_visible($userId);
+
+        $updated = $updater->update(
+            (int) $userId->id,
+            user_update::get_changes($request->getParsedBody()),
+            user_update::PROPERTIES,
+            // If-Match is compared with the representation which GET would return.
+            fn (\stdClass $current) => conditional_request::assert_if_match(
+                $request,
+                $this->representation->get_core_visible($current) ?? [],
+            ),
+        );
+
+        $item = $this->get_visible($updated);
+
+        return new payload_response($item, $request, $response->withHeader('ETag', conditional_request::generate_etag($item)));
+    }
+
+    /**
+     * Get the representation of a user which the current user can see.
+     *
+     * @param \stdClass $user
+     * @return array
+     * @throws not_found_exception If the current user cannot see the user
+     */
+    private function get_visible(\stdClass $user): array {
+        // Do not reveal the existence of users which the current user cannot see.
+        return $this->representation->get_core_visible($user) ?? throw new not_found_exception('user', (string) $user->id);
     }
 }

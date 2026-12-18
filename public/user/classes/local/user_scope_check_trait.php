@@ -49,6 +49,22 @@ trait user_scope_check_trait {
     }
 
     /**
+     * Ensure that a token which is only able to update the current user is not used to update somebody else.
+     *
+     * @param ServerRequestInterface $request
+     * @param stdClass $user The user being updated
+     * @throws insufficient_scope_exception
+     */
+    protected function require_update_scope_for(ServerRequestInterface $request, stdClass $user): void {
+        $this->require_scope_for_user(
+            $request,
+            $user,
+            anyscope: new \core_user\route\scope\user\update(),
+            ownscope: new \core_user\route\scope\user\update_self(),
+        );
+    }
+
+    /**
      * Whether the token may only read the current user, for routes which list users.
      *
      * @param ServerRequestInterface $request
