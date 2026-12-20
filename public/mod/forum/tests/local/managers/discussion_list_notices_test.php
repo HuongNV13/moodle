@@ -113,7 +113,7 @@ final class discussion_list_notices_test extends \advanced_testcase {
     public static function get_notices_provider(): array {
         // The same values are the forum settings and the string parameters of the throttling notice.
         $throttlingoptions = ['blockafter' => 3, 'blockperiod' => DAYSECS];
-        $cutoff = ['info', 'cutoff', 'cutoffdatereached', 'mod_forum', null];
+        $cutoff = ['warning', 'cutoff', 'cutoffdatereached', 'mod_forum', null];
         $throttled = ['info', 'throttling', 'thisforumisthrottled', 'mod_forum', $throttlingoptions];
         $qanda = ['info', 'qanda', 'qandanotify', 'mod_forum', null];
         $eachuser = ['info', 'eachuser', 'allowsdiscussions', 'mod_forum', null];
@@ -147,19 +147,19 @@ final class discussion_list_notices_test extends \advanced_testcase {
             'Group id 0 is all participants, visible groups member' => [$visible, 'student', true, 'allzero', [$noallgroups]],
             'Group id 0 is all participants, access all groups' => [$separate, 'editingteacher', false, 'allzero', []],
             'Group id omitted is all participants' => [$separate, 'student', false, 'omitted', [$nogroup]],
-            'Display order' => [
+            'Display order, warnings first' => [
                 ['type' => 'qanda', 'cutoffdate' => time() - DAYSECS] + $separate + $throttlingoptions,
                 'student',
                 false,
                 'all',
-                [$cutoff, $throttled, $nogroup, $qanda],
+                [$cutoff, $nogroup, $throttled, $qanda],
             ],
-            'Display order, each person posts one discussion' => [
+            'Display order, warnings first, each person posts one discussion' => [
                 ['type' => 'eachuser', 'cutoffdate' => time() - DAYSECS] + $separate + $throttlingoptions,
                 'student',
                 false,
                 'all',
-                [$cutoff, $throttled, $nogroup, $eachuser],
+                [$cutoff, $nogroup, $throttled, $eachuser],
             ],
         ];
     }
