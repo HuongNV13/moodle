@@ -23,12 +23,15 @@
 
 import type {ReactNode} from 'react';
 import {act, render, screen, waitFor, fireEvent} from '@testing-library/react';
+import log from '@moodle/lms/core/log';
 import DatesView from '../src/views/DatesView';
 import type {CalendarEvent, FilterOffsets} from '../src/common/types';
 
 jest.mock('@moodlehq/design-system', () => ({
-    Button: (props: {label: string; onClick: () => void; 'data-action': string; endIcon?: ReactNode}) => (
-        <button data-action={props['data-action']} onClick={props.onClick}>
+    Button: (props: {
+        label: string; onClick: () => void; disabled?: boolean; 'data-action': string; endIcon?: ReactNode;
+    }) => (
+        <button data-action={props['data-action']} disabled={props.disabled} onClick={props.onClick}>
             {props.label}
             {props.endIcon}
         </button>
@@ -137,6 +140,7 @@ describe('DatesView', () => {
         const spinner = button.querySelector('.spinner-border');
         expect(spinner).toBeInTheDocument();
         expect(spinner!.previousSibling?.textContent).toBe('Show more activities');
+        expect(button).toBeDisabled();
 
         await waitFor(() => expect(button.querySelector('.spinner-border')).not.toBeInTheDocument());
     });
@@ -205,6 +209,49 @@ describe('DatesView', () => {
         await waitFor(() => {
             expect(mockGetTimelineEvents).toHaveBeenLastCalledWith(expect.objectContaining({aftereventid: 5}));
         });
+    });
+
+    it('logs the error when the "Show more" request fails', async() => {
+        const logError = jest.spyOn(log, 'error').mockImplementation(() => {});
+        const failure = new Error('Request failed');
+        mockGetTimelineEvents
+            .mockResolvedValueOnce({events: Array.from({length: 6}, (_, i) => makeEvent(i + 1, MIDNIGHT))})
+            .mockRejectedValueOnce(failure);
+
+        await renderView({limit: 5});
+
+        await act(async() => {
+            fireEvent.click(screen.getByRole('button', {name: 'Show more activities'}));
+        });
+
+        await waitFor(() => {
+            expect(logError).toHaveBeenCalledWith(failure);
+        });
+        logError.mockRestore();
+    });
+
+    it('re-enables "Show more" after a failed request so the same page can be retried', async() => {
+        const logError = jest.spyOn(log, 'error').mockImplementation(() => {});
+        mockGetTimelineEvents
+            .mockResolvedValueOnce({events: Array.from({length: 6}, (_, i) => makeEvent(i + 1, MIDNIGHT))})
+            .mockRejectedValueOnce(new Error('Request failed'))
+            .mockResolvedValueOnce({events: [makeEvent(100, MIDNIGHT)]});
+
+        await renderView({limit: 5});
+
+        const button = screen.getByRole('button', {name: 'Show more activities'});
+        await act(async() => {
+            fireEvent.click(button);
+        });
+        await waitFor(() => expect(button).not.toBeDisabled());
+
+        await act(async() => {
+            fireEvent.click(button);
+        });
+
+        await waitFor(() => expect(screen.getByText('Event 100')).toBeInTheDocument());
+        expect(mockGetTimelineEvents).toHaveBeenLastCalledWith(expect.objectContaining({aftereventid: 5}));
+        logError.mockRestore();
     });
 
     it('shows the no-courses empty state when the user has no enrolled courses', async() => {

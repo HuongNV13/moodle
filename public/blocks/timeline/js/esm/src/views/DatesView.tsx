@@ -31,6 +31,7 @@ import {
 } from '../common/utils';
 import type {FilterOffsets} from '../common/types';
 import EventListItem from '@moodle/lms/block_timeline/views/EventListItem';
+import log from '@moodle/lms/core/log';
 import {getString} from '@moodle/lms/core/stringUtils';
 import String from '@moodle/lms/core/String';
 
@@ -191,8 +192,11 @@ export default function DatesView({
 
     const handleShowMore = async () => {
         setLoadingMore(true);
-        await load(lastId, true);
-        setLoadingMore(false);
+        try {
+            await load(lastId, true);
+        } finally {
+            setLoadingMore(false);
+        }
     };
 
     return (
@@ -219,7 +223,9 @@ export default function DatesView({
                     <Button
                         variant='secondary'
                         size='lg'
-                        onClick={handleShowMore}
+                        onClick={() => {
+                            void handleShowMore().catch(log.error);
+                        }}
                         disabled={loadingMore}
                         data-action='more-events'
                         label={moreActivitiesLabel}
