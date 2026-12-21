@@ -84,7 +84,11 @@ class completion_completion extends data_object {
         }
 
         $tocache = self::fetch_helper('course_completions', __CLASS__, $params);
-        $cache->set($key, ['value' => $tocache]);
+        // Never cache a missing record. Rows are created by other processes (cron, restore) and a cached "not found"
+        // would hide them, leading to a duplicate insert attempt.
+        if ($tocache) {
+            $cache->set($key, ['value' => $tocache]);
+        }
         return $tocache;
     }
 

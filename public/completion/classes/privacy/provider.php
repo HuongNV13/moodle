@@ -274,6 +274,7 @@ class provider implements
 
             $DB->delete_records('course_completion_crit_compl', $params);
             $DB->delete_records('course_completions', $params);
+            \cache::make('core', 'coursecompletion')->purge();
         }
     }
 
@@ -336,6 +337,7 @@ class provider implements
             $sql = "course = :course AND userid {$useridsql}";
             $DB->delete_records_select('course_completion_crit_compl', $sql, $params);
             $DB->delete_records_select('course_completions', $sql, $params);
+            \cache::make('core', 'coursecompletion')->purge();
         }
     }
 }
