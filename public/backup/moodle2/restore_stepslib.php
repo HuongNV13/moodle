@@ -3477,6 +3477,9 @@ class restore_course_completion_structure_step extends restore_structure_step {
             } else {
                 $DB->insert_record('course_completions', $params);
             }
+
+            // This bypasses completion_completion, so drop any cached copy of the record.
+            \cache::make('core', 'coursecompletion')->delete($data->userid . '_' . $data->course);
         }
     }
 

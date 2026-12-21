@@ -24,6 +24,7 @@ namespace core_completion;
  * @copyright 2021 Mikhail Golenkov <mikhailgolenkov@catalyst-au.net>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\completion_completion::class)]
 final class completion_criteria_test extends \advanced_testcase {
 
     /**
@@ -288,5 +289,34 @@ final class completion_criteria_test extends \advanced_testcase {
         // The course for User 2 is supposed to be marked as not completed.
         $ccompletion = new \completion_completion(['userid' => $user2->id, 'course' => $course->id]);
         $this->assertFalse($ccompletion->is_complete());
+    }
+
+    /**
+     * A record created by another process after a lookup found nothing must not be hidden by the cache.
+     */
+    public function test_fetch_does_not_cache_missing_record(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $params = ['userid' => $user->id, 'course' => $course->id];
+
+        // Nothing exists yet.
+        $this->assertFalse(\completion_completion::fetch($params));
+
+        // Another process (cron, restore, ...) inserts the record without going through completion_completion.
+        $id = $DB->insert_record('course_completions', (object) ($params + [
+            'timeenrolled' => time(),
+            'timestarted' => 0,
+            'reaggregate' => 0,
+        ]));
+
+        $completion = new \completion_completion($params);
+        $this->assertEquals($id, $completion->id);
+
+        // Marking it in progress updates the existing record rather than inserting a duplicate.
+        $this->assertEquals($id, $completion->mark_inprogress());
+        $this->assertEquals(1, $DB->count_records('course_completions', $params));
     }
 }
