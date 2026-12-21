@@ -156,8 +156,8 @@ class specification implements
             } else {
                 $data->parameters[] = $ifmatch->get_openapi_schema($this);
                 $data->description = rtrim((string) $data->description)
-                    . "\n\nIf an 'If-Match' header is supplied, the change is only applied if'
-                    . ' it matches the current `ETag`" // phpcs:ignore moodle.Strings.ForbiddenStrings.Found
+                    . "\n\nIf an 'If-Match' header is supplied, the change is only applied if"
+                    . " it matches the current `ETag`" // phpcs:ignore moodle.Strings.ForbiddenStrings.Found
                     . " of the resource, otherwise the request fails with a 412 Precondition Failed response.";
                 $response = $preconditionfailed;
             }
