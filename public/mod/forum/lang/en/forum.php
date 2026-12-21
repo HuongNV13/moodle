@@ -715,8 +715,11 @@ $string['thisforumhasduedate'] = 'The due date for posting to this forum is {$a}
 $string['timed'] = 'Timed';
 $string['timeddiscussion'] = 'Timed discussion';
 $string['timedhidden'] = 'Timed status: Hidden from students';
+$string['timedhiddensince'] = 'Hidden since {$a}';
+$string['timedhiddenuntil'] = 'Hidden until {$a}';
 $string['timedposts'] = 'Timed posts';
 $string['timedvisible'] = 'Timed status: Visible to all users';
+$string['timedvisibleuntil'] = 'Visible until {$a}';
 $string['timestartenderror'] = 'Display end date cannot be earlier than the start date';
 $string['togglediscussionmenu'] = 'Toggle the discussion menu';
 $string['togglefullscreen'] = 'Toggle full screen';
@@ -737,6 +740,7 @@ If set to optional, participants can choose whether to turn tracking on or off f
 If \'Allow forced read tracking\' is enabled by a site administrator, then a further option is available - forced. This means that tracking is always on, regardless of users\' forum preferences.';
 $string['unlockdiscussion'] = 'Unlock this discussion';
 $string['unread'] = 'Unread';
+$string['unreadcount'] = '{$a} unread';
 $string['unreadpost'] = 'Unread post';
 $string['unreadposts'] = 'Unread posts';
 $string['unreadpostsnumber'] = '{$a} unread posts';

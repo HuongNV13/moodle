@@ -345,6 +345,31 @@ span.unread {
     overflow-wrap: anywhere;
 }
 
+.mod_forum-discussionbadges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mds-spacing-xxs);
+    margin-bottom: var(--mds-spacing-xs);
+}
+
+.mod_forum-discussioncard-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--mds-spacing-xs);
+    margin-top: var(--mds-spacing-md);
+}
+
+.mod_forum-discussioncard-footer:empty {
+    display: none;
+}
+
+.mod_forum-discussioncard-timedhidden .mod_forum-discussioncard-title a {
+    color: var(--mds-text-muted);
+}
+
 /* Every skeleton block is the same bar: only the size changes. */
 .mod_forum-discussioncard-skeleton-row {
     display: flex;
