@@ -50,6 +50,10 @@ class array_of_things extends type_base {
         specification $api,
         ?string $path = null,
     ): ?\stdClass {
+        if ($this->thingtype instanceof type_base) {
+            $api->add_component($this->thingtype);
+        }
+
         return $this->get_schema();
     }
 
