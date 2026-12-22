@@ -23,6 +23,7 @@ import {
 } from "../repository";
 import { computeTimeRange, groupByDay, filterEvents } from "../common/utils";
 import EventListItem from "@moodle/lms/block_timeline/views/EventListItem";
+import log from "@moodle/lms/core/log";
 import { getString } from "@moodle/lms/core/stringUtils";
 import String from "@moodle/lms/core/String";
 const COURSES_PER_PAGE = 2;
@@ -158,67 +159,70 @@ function CoursesView({
       return /* @__PURE__ */ jsxDEV("div", { className: "text-xs-center text-center mt-3", "data-region": "no-events-empty-message", children: [
         /* @__PURE__ */ jsxDEV("img", { src: noeventsurl, className: "timeline-empty-icon", alt: "" }, void 0, false, {
           fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-          lineNumber: 232,
+          lineNumber: 233,
           columnNumber: 21
         }, this),
         /* @__PURE__ */ jsxDEV("p", { className: "text-muted mt-1", children: /* @__PURE__ */ jsxDEV(String, { identifier: "noevents", component: "block_timeline" }, void 0, false, {
           fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-          lineNumber: 234,
+          lineNumber: 235,
           columnNumber: 25
         }, this) }, void 0, false, {
           fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-          lineNumber: 233,
+          lineNumber: 234,
           columnNumber: 21
         }, this)
       ] }, void 0, true, {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 231,
+        lineNumber: 232,
         columnNumber: 17
       }, this);
     }
     return /* @__PURE__ */ jsxDEV("div", { className: "text-xs-center text-center mt-3", "data-region": "no-courses-empty-message", children: [
       /* @__PURE__ */ jsxDEV("img", { src: nocoursesurl, className: "timeline-empty-icon", alt: "" }, void 0, false, {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 242,
+        lineNumber: 243,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("p", { className: "text-muted mt-1", children: /* @__PURE__ */ jsxDEV(String, { identifier: "nocoursesinprogress", component: "block_timeline" }, void 0, false, {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 244,
+        lineNumber: 245,
         columnNumber: 21
       }, this) }, void 0, false, {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 243,
+        lineNumber: 244,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-      lineNumber: 241,
+      lineNumber: 242,
       columnNumber: 13
     }, this);
   }
   const handleShowMoreCourses = /* @__PURE__ */ __name(async () => {
-    if (preparingNextBatch || !nextBatch || nextBatch.courses.length === 0) {
+    if (preparingNextBatch || !nextBatch || nextBatch.courses.length === 0 && !nextBatch.hasMorePhp) {
       return;
     }
-    const consumed = nextBatch;
-    setDisplayedCourses((previous) => [...previous, ...consumed.courses]);
-    setPerCourse((previous) => new Map([...previous, ...consumed.perCourse]));
     setPreparingNextBatch(true);
-    if (consumed.hasMorePhp) {
-      const peek = await loadUntilVisibleReference.current(consumed.nextOffset);
-      setNextBatch(peek);
-      setHasMoreCourses(peek.courses.length > 0);
-    } else {
+    try {
+      const consumed = nextBatch.courses.length > 0 ? nextBatch : await loadUntilVisibleReference.current(nextBatch.nextOffset);
+      setDisplayedCourses((previous) => [...previous, ...consumed.courses]);
+      setPerCourse((previous) => new Map([...previous, ...consumed.perCourse]));
       setNextBatch({
         courses: [],
         perCourse: /* @__PURE__ */ new Map(),
-        nextOffset: 0,
-        hasMorePhp: false
+        nextOffset: consumed.nextOffset,
+        hasMorePhp: consumed.hasMorePhp
       });
-      setHasMoreCourses(false);
+      if (consumed.hasMorePhp) {
+        const peek = await loadUntilVisibleReference.current(consumed.nextOffset);
+        setNextBatch(peek);
+        setHasMoreCourses(peek.courses.length > 0);
+      } else {
+        setHasMoreCourses(false);
+      }
+    } finally {
+      setPreparingNextBatch(false);
     }
-    setPreparingNextBatch(false);
   }, "handleShowMoreCourses");
   const handleShowMoreActivities = /* @__PURE__ */ __name(async (courseId) => {
     const state = perCourse.get(courseId);
@@ -284,7 +288,7 @@ function CoursesView({
           children: [
             /* @__PURE__ */ jsxDEV("h4", { className: "h5 fw-bold", children: course.fullname }, void 0, false, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 359,
+              lineNumber: 366,
               columnNumber: 33
             }, this),
             /* @__PURE__ */ jsxDEV("div", { className: "pb-2", "data-region": "event-list-wrapper", children: state.events.length === 0 ? /* @__PURE__ */ jsxDEV("div", { className: "text-xs-center text-center mt-3", "data-region": "no-events-empty-message", children: /* @__PURE__ */ jsxDEV("p", { className: "text-muted mt-1", children: /* @__PURE__ */ jsxDEV(
@@ -297,17 +301,17 @@ function CoursesView({
               false,
               {
                 fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                lineNumber: 365,
+                lineNumber: 372,
                 columnNumber: 53
               },
               this
             ) }, void 0, false, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 364,
+              lineNumber: 371,
               columnNumber: 49
             }, this) }, void 0, false, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 363,
+              lineNumber: 370,
               columnNumber: 45
             }, this) : groupByDay(state.events).map(({ dayTimestamp, events }) => /* @__PURE__ */ jsxDEV("div", { children: [
               /* @__PURE__ */ jsxDEV(
@@ -318,7 +322,7 @@ function CoursesView({
                   "data-timestamp": dayTimestamp,
                   children: /* @__PURE__ */ jsxDEV("h4", { className: "h6 d-inline", children: events[0].formattedday }, void 0, false, {
                     fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                    lineNumber: 380,
+                    lineNumber: 387,
                     columnNumber: 57
                   }, this)
                 },
@@ -326,27 +330,27 @@ function CoursesView({
                 false,
                 {
                   fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                  lineNumber: 375,
+                  lineNumber: 382,
                   columnNumber: 53
                 },
                 this
               ),
               /* @__PURE__ */ jsxDEV("div", { className: "list-group list-group-flush", children: events.map((event) => /* @__PURE__ */ jsxDEV(EventListItem, { event, courseview: true }, event.id, false, {
                 fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                lineNumber: 384,
+                lineNumber: 391,
                 columnNumber: 61
               }, this)) }, void 0, false, {
                 fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                lineNumber: 382,
+                lineNumber: 389,
                 columnNumber: 53
               }, this)
             ] }, dayTimestamp, true, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 374,
+              lineNumber: 381,
               columnNumber: 49
             }, this)) }, void 0, false, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 360,
+              lineNumber: 367,
               columnNumber: 33
             }, this),
             state.hasMore && /* @__PURE__ */ jsxDEV("div", { className: "pt-1 pb-2 ps-2", "data-region": "more-events-button-container", children: /* @__PURE__ */ jsxDEV(
@@ -354,7 +358,9 @@ function CoursesView({
               {
                 variant: "secondary",
                 size: "sm",
-                onClick: async () => handleShowMoreActivities(course.id),
+                onClick: () => {
+                  void handleShowMoreActivities(course.id);
+                },
                 disabled: state.loading,
                 "data-action": "more-events",
                 label: moreActivitiesLabel,
@@ -369,7 +375,7 @@ function CoursesView({
                   false,
                   {
                     fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                    lineNumber: 403,
+                    lineNumber: 412,
                     columnNumber: 53
                   },
                   this
@@ -379,13 +385,13 @@ function CoursesView({
               false,
               {
                 fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-                lineNumber: 394,
+                lineNumber: 401,
                 columnNumber: 41
               },
               this
             ) }, void 0, false, {
               fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-              lineNumber: 393,
+              lineNumber: 400,
               columnNumber: 37
             }, this)
           ]
@@ -394,18 +400,18 @@ function CoursesView({
         true,
         {
           fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-          lineNumber: 354,
+          lineNumber: 361,
           columnNumber: 29
         },
         this
       ) }, course.id, false, {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 353,
+        lineNumber: 360,
         columnNumber: 25
       }, this);
     }) }, void 0, false, {
       fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-      lineNumber: 345,
+      lineNumber: 352,
       columnNumber: 13
     }, this),
     hasMoreCourses && /* @__PURE__ */ jsxDEV("div", { className: "text-xs-center text-center pt-3", "data-region": "more-courses-button-container", children: /* @__PURE__ */ jsxDEV(
@@ -413,7 +419,9 @@ function CoursesView({
       {
         variant: "primary",
         size: "lg",
-        onClick: handleShowMoreCourses,
+        onClick: () => {
+          void handleShowMoreCourses().catch(log.error);
+        },
         disabled: preparingNextBatch,
         "data-action": "more-courses",
         label: moreCoursesLabel
@@ -422,18 +430,18 @@ function CoursesView({
       false,
       {
         fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-        lineNumber: 421,
+        lineNumber: 430,
         columnNumber: 21
       },
       this
     ) }, void 0, false, {
       fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-      lineNumber: 420,
+      lineNumber: 429,
       columnNumber: 17
     }, this)
   ] }, void 0, true, {
     fileName: "public/blocks/timeline/js/esm/src/views/CoursesView.tsx",
-    lineNumber: 344,
+    lineNumber: 351,
     columnNumber: 9
   }, this);
 }

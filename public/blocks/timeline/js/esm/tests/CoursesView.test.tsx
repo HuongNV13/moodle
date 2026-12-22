@@ -23,6 +23,7 @@
 
 import type {ReactNode} from 'react';
 import {act, render, screen, waitFor, fireEvent} from '@testing-library/react';
+import log from '@moodle/lms/core/log';
 import CoursesView from '../src/views/CoursesView';
 import type {CalendarEvent, FilterOffsets} from '../src/common/types';
 
@@ -257,6 +258,52 @@ describe('CoursesView', () => {
         await waitFor(() => expect(button).not.toBeDisabled());
         expect(screen.getAllByText('Course 3')).toHaveLength(1);
         expect(screen.getAllByText('Course 4')).toHaveLength(1);
+    });
+
+    it('logs the error when pre-loading the batch after "Show more courses" fails', async() => {
+        const logError = jest.spyOn(log, 'error').mockImplementation(() => {});
+        const courses = [1, 2, 3, 4, 5, 6].map(makeCourse);
+        mockCoursePages(courses);
+        mockEventsByCourseId(Object.fromEntries(courses.map(c => [String(c.id), [makeEvent(c.id, c.id)]])));
+
+        await renderView();
+
+        const failure = new Error('Request failed');
+        mockGetEnrolledCourses.mockRejectedValue(failure);
+
+        await act(async() => {
+            fireEvent.click(screen.getByRole('button', {name: 'Show more courses'}));
+        });
+
+        await waitFor(() => {
+            expect(logError).toHaveBeenCalledWith(failure);
+        });
+        logError.mockRestore();
+    });
+
+    it('re-enables "Show more courses" after a failed pre-load and loads that batch on the next click', async() => {
+        const logError = jest.spyOn(log, 'error').mockImplementation(() => {});
+        const courses = [1, 2, 3, 4, 5, 6].map(makeCourse);
+        mockCoursePages(courses);
+        mockEventsByCourseId(Object.fromEntries(courses.map(c => [String(c.id), [makeEvent(c.id, c.id)]])));
+
+        await renderView();
+
+        mockGetEnrolledCourses.mockRejectedValueOnce(new Error('Request failed'));
+        const button = screen.getByRole('button', {name: 'Show more courses'});
+        await act(async() => {
+            fireEvent.click(button);
+        });
+        await waitFor(() => expect(button).not.toBeDisabled());
+
+        await act(async() => {
+            fireEvent.click(button);
+        });
+
+        await waitFor(() => expect(screen.getByText('Course 6')).toBeInTheDocument());
+        expect(screen.getAllByText('Course 3')).toHaveLength(1);
+        expect(screen.getAllByText('Course 4')).toHaveLength(1);
+        logError.mockRestore();
     });
 
     it('shows the loading spinner inside the per-course "Show more activities" button while loading', async() => {

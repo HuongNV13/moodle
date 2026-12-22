@@ -37,6 +37,7 @@ import {
 import {computeTimeRange, groupByDay, filterEvents} from '../common/utils';
 import type {CalendarEvent, CourseWithEvents, FilterOffsets} from '../common/types';
 import EventListItem from '@moodle/lms/block_timeline/views/EventListItem';
+import log from '@moodle/lms/core/log';
 import {getString} from '@moodle/lms/core/stringUtils';
 import String from '@moodle/lms/core/String';
 
@@ -257,27 +258,33 @@ export default function CoursesView({
      * a double-click from re-appending the same batch.
      */
     const handleShowMoreCourses = async () => {
-        if (preparingNextBatch || !nextBatch || nextBatch.courses.length === 0) {
+        if (preparingNextBatch || !nextBatch || (nextBatch.courses.length === 0 && !nextBatch.hasMorePhp)) {
             return;
         }
 
-        const consumed = nextBatch;
-        setDisplayedCourses(previous => [...previous, ...consumed.courses]);
-        setPerCourse(previous => new Map([...previous, ...consumed.perCourse]));
         setPreparingNextBatch(true);
-
-        if (consumed.hasMorePhp) {
-            const peek = await loadUntilVisibleReference.current(consumed.nextOffset);
-            setNextBatch(peek);
-            setHasMoreCourses(peek.courses.length > 0);
-        } else {
+        try {
+            // An empty batch with more to fetch is a pre-load that failed, so load it now.
+            const consumed = nextBatch.courses.length > 0
+                ? nextBatch
+                : await loadUntilVisibleReference.current(nextBatch.nextOffset);
+            setDisplayedCourses(previous => [...previous, ...consumed.courses]);
+            setPerCourse(previous => new Map([...previous, ...consumed.perCourse]));
+            // Empty it before pre-loading, so a failed pre-load can't reveal this batch twice.
             setNextBatch({
-                courses: [], perCourse: new Map(), nextOffset: 0, hasMorePhp: false,
+                courses: [], perCourse: new Map(), nextOffset: consumed.nextOffset, hasMorePhp: consumed.hasMorePhp,
             });
-            setHasMoreCourses(false);
-        }
 
-        setPreparingNextBatch(false);
+            if (consumed.hasMorePhp) {
+                const peek = await loadUntilVisibleReference.current(consumed.nextOffset);
+                setNextBatch(peek);
+                setHasMoreCourses(peek.courses.length > 0);
+            } else {
+                setHasMoreCourses(false);
+            }
+        } finally {
+            setPreparingNextBatch(false);
+        }
     };
 
     /**
@@ -394,7 +401,9 @@ export default function CoursesView({
                                         <Button
                                             variant='secondary'
                                             size='sm'
-                                            onClick={async () => handleShowMoreActivities(course.id)}
+                                            onClick={() => {
+                                                void handleShowMoreActivities(course.id);
+                                            }}
                                             disabled={state.loading}
                                             data-action='more-events'
                                             label={moreActivitiesLabel}
@@ -421,7 +430,9 @@ export default function CoursesView({
                     <Button
                         variant='primary'
                         size='lg'
-                        onClick={handleShowMoreCourses}
+                        onClick={() => {
+                            void handleShowMoreCourses().catch(log.error);
+                        }}
                         disabled={preparingNextBatch}
                         data-action='more-courses'
                         label={moreCoursesLabel}
