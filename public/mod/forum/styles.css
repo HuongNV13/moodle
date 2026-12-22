@@ -332,3 +332,70 @@ span.unread {
 .hr-sect::after {
     margin-left: 15px;
 }
+
+/* Subscribe button: additions to the design system favourite button styles. */
+.mod_forum-subscribebutton__icon {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    inline-size: var(--mds-icons-xs);
+    block-size: var(--mds-icons-xs);
+    font-size: var(--mds-icons-xs);
+}
+
+/* With a label, the button styles apply to the icon only and the label is plain text. */
+button.mds-favourite-button.mod_forum-subscribebutton.mod_forum-subscribebutton--labelled {
+    gap: var(--mds-spacing-xs);
+    padding: 0;
+    background-color: transparent;
+    color: inherit;
+}
+
+button.mds-favourite-button.mod_forum-subscribebutton.mod_forum-subscribebutton--labelled:disabled {
+    color: var(--mds-text-muted);
+}
+
+button.mds-favourite-button.mod_forum-subscribebutton.mod_forum-subscribebutton--labelled:focus-visible {
+    outline: none;
+}
+
+.mod_forum-subscribebutton--labelled .mod_forum-subscribebutton__icon {
+    box-sizing: content-box;
+    padding: var(--mds-spacing-xs);
+    border-radius: var(--mds-border-radius-pill);
+    background-color: var(--mds-bg-surface-default);
+    color: var(--mds-text-subtle);
+    transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
+}
+
+.mod_forum-subscribebutton--labelled:hover:not(:disabled) .mod_forum-subscribebutton__icon {
+    background-color: var(--mds-bg-surface-subtle);
+}
+
+.mod_forum-subscribebutton--labelled:active:not(:disabled) .mod_forum-subscribebutton__icon {
+    background-color: var(--mds-bg-surface-strong);
+}
+
+.mod_forum-subscribebutton--labelled:focus-visible .mod_forum-subscribebutton__icon {
+    outline: var(--mds-stroke-weight-md) solid var(--mds-focus-default);
+}
+
+.mod_forum-subscribebutton--labelled:disabled .mod_forum-subscribebutton__icon {
+    color: var(--mds-text-muted);
+}
+
+.mds-favourite-button--selected.mod_forum-subscribebutton--labelled .mod_forum-subscribebutton__icon {
+    color: var(--mds-text-link-primary-default);
+}
+
+.mds-favourite-button--selected.mod_forum-subscribebutton--labelled:hover:not(:disabled) .mod_forum-subscribebutton__icon {
+    color: var(--mds-text-link-primary-hover);
+}
+
+.mds-favourite-button--selected.mod_forum-subscribebutton--labelled:active:not(:disabled) .mod_forum-subscribebutton__icon {
+    color: var(--mds-text-link-primary-default);
+}
+
+.mds-favourite-button--selected.mod_forum-subscribebutton--labelled:disabled .mod_forum-subscribebutton__icon {
+    color: var(--mds-text-link-primary-disabled);
+}

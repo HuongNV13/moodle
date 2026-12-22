@@ -2,5 +2,9 @@
   "discussionlist/DiscussionList": {
     "eject": "prohibited",
     "wrap": "risky"
+  },
+  "SubscribeButton": {
+    "eject": "risky",
+    "wrap": "risky"
   }
 }
