@@ -24,6 +24,7 @@ namespace core_user;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\core_user\fields::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core_user\fields::class, 'get_sql_part_for_user_searching')]
 final class fields_test extends \advanced_testcase {
     /**
      * @var object contain user that has custom field.
@@ -627,9 +628,6 @@ final class fields_test extends \advanced_testcase {
     /**
      * Test search user with various case.
      *
-     * @covers \core_user\fields::get_sql_part_for_user_searching
-     *
-     * @dataProvider get_sql_part_for_user_searching_variations_provider
      * @param string $search
      * @param int $searchtype
      * @param bool $excludeuserids
@@ -637,6 +635,7 @@ final class fields_test extends \advanced_testcase {
      * @param int $expecteduserscount
      * @param string $expexectexistproperties
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_sql_part_for_user_searching_variations_provider')]
     public function test_get_sql_part_for_user_searching_variations(
         string $search,
         int $searchtype,
@@ -700,6 +699,36 @@ final class fields_test extends \advanced_testcase {
     }
 
     /**
+     * Test exact match and falsy search text ("0") on standard and custom profile fields.
+     */
+    public function test_get_sql_part_for_user_searching_exact_and_falsy_search(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $fields = $this->init_for_sql_tests();
+        $zerouser = $this->getDataGenerator()->create_user(['city' => '0']);
+
+        $find = function (string $search, int $searchtype) use ($fields, $DB): array {
+            [$selectsql, $joinsql, $wheresql, $sortsql, $params] = $fields->get_sql_part_for_user_searching(
+                $search,
+                'u',
+                $searchtype
+            );
+            return array_keys($DB->get_records_sql(
+                "SELECT u.id, $selectsql FROM {user} u $joinsql WHERE $wheresql ORDER BY $sortsql",
+                $params
+            ));
+        };
+
+        // Exact match on a custom profile field only matches the whole value.
+        $this->assertEquals([$this->user1->id], $find('A1', fields::USER_SEARCH_EXACT_MATCH));
+        $this->assertEquals([], $find('A', fields::USER_SEARCH_EXACT_MATCH));
+        $this->assertEquals([], $find('A%', fields::USER_SEARCH_EXACT_MATCH));
+
+        // A search text of "0" is a real search, not "no search".
+        $this->assertEquals([$zerouser->id], $find('0', fields::USER_SEARCH_EXACT_MATCH));
+    }
+
+    /**
      * Regression test for MDL-77742.
      *
      * The id field must never be included in the text search conditions built by
@@ -709,8 +738,6 @@ final class fields_test extends \advanced_testcase {
      * selectors such as the badges and forum subscriber selectors, which do not set
      * includecustomfields), where id was previously merged into the searchable field
      * set alongside the name and identity fields.
-     *
-     * @covers \core_user\fields::get_sql_part_for_user_searching
      */
     public function test_get_sql_part_for_user_searching_excludes_id(): void {
         global $DB;
