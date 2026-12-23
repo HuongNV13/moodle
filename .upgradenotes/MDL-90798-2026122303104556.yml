@@ -1,0 +1,9 @@
+issueNumber: MDL-90798
+notes:
+  core:
+    - message: >-
+        The `fix_course_sortorder()` function now accepts an optional
+        `$coursechanged` argument. Pass `true` when the caller has also changed
+        a course, so that the `changesincourse` cache event is purged once by
+        `fix_course_sortorder()` rather than again by the caller.
+      type: improved

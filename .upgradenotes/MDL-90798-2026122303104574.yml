@@ -1,0 +1,8 @@
+issueNumber: MDL-90798
+notes:
+  core_message:
+    - message: >-
+        The `get_message_providers()` and `message_get_providers_for_user()`
+        functions now accept an optional `$name` argument to restrict the
+        returned providers to those with the given name.
+      type: improved

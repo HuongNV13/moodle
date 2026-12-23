@@ -1,0 +1,8 @@
+issueNumber: MDL-90798
+notes:
+  core_analytics:
+    - message: >-
+        The `\core_analytics\analysis` constructor now accepts an optional
+        `\core\clock` argument which is used for analysis timings. When omitted,
+        the clock from dependency injection is used.
+      type: improved
