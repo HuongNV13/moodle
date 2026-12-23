@@ -27,6 +27,12 @@ namespace core_question;
 #[\PHPUnit\Framework\Attributes\CoversClass(\question_display_options::class)]
 final class question_display_options_test extends \advanced_testcase {
 
+    public static function setUpBeforeClass(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/question/engine/lib.php');
+        parent::setUpBeforeClass();
+    }
+
     /**
      * Data provider for {@see self::test_has_question_identifier()}
      *
