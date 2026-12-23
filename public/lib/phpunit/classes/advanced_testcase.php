@@ -71,6 +71,55 @@ abstract class advanced_testcase extends base_testcase {
 
         $this->setCurrentTimeStart();
         $this->temp_task_log_check('before');
+        $this->temp_quiz_watch();
+    }
+
+    /** @var string[] TEMP-DIAG: names of the last tests run by this process. */
+    private static array $tempprevioustests = [];
+
+    /**
+     * TEMP-DIAG (MDL-90142): for the quiz tests that fail at random, record which tests ran before them in this
+     * process and whether the mod_quiz observers and hook callbacks are registered.
+     */
+    private function temp_quiz_watch(): void {
+        $name = static::class . '::' . $this->name();
+        $watch = [
+            'mod_quiz\\attempts_test::test_group_event_handlers',
+            'mod_quiz\\local\\quiz_overrides_cache_manager_test::test_group_membership_changes_invalidate_cache',
+        ];
+        try {
+            if (in_array($name, $watch, true)) {
+                $observers = array_filter(
+                    \core\event\manager::get_all_observers()['\\core\\event\\group_member_removed'] ?? [],
+                    fn($o) => str_contains(json_encode($o), 'mod_quiz')
+                );
+                $hooks = array_filter(
+                    \core\di::get(\core\hook\manager::class)
+                        ->get_callbacks_for_hook(\core_group\hook\after_group_membership_removed::class),
+                    fn($c) => str_contains(json_encode($c), 'mod_quiz')
+                );
+                file_put_contents(
+                    sys_get_temp_dir() . '/task_log_leak.log',
+                    sprintf(
+                        "WATCH process %s: %s quiz observers for group_member_removed: %d, quiz hook callbacks: %d, "
+                        . "mod_quiz plugin dir exists: %s. Previous tests: %s\n",
+                        getenv('TEST_TOKEN') ?: '-',
+                        $name,
+                        count($observers),
+                        count($hooks),
+                        var_export(!empty(\core_component::get_plugin_directory('mod', 'quiz')), true),
+                        implode(' | ', self::$tempprevioustests)
+                    ),
+                    FILE_APPEND | LOCK_EX
+                );
+            }
+        } catch (\Throwable $e) {
+            // Never break a test because of the diagnostic.
+        }
+        self::$tempprevioustests[] = $name;
+        if (count(self::$tempprevioustests) > 40) {
+            array_shift(self::$tempprevioustests);
+        }
     }
 
     /**
