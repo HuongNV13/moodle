@@ -3360,7 +3360,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->setUser($student);
 
         $since = time();
-        $this->waitForSecond();
         $params = array();
         foreach ($modules as $modname => $data) {
             $params[$data['cm']->id] = array(
@@ -3382,9 +3381,9 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->assertCount(0, $result['instances']);
         $this->assertCount(0, $result['warnings']);
 
-        // Update a module after a second.
-        $this->waitForSecond();
+        // Give the changed forum a timestamp after the last update check.
         set_coursemodule_name($modules['forum']['cm']->id, 'New forum name');
+        $DB->set_field('forum', 'timemodified', $since + 1, ['id' => $modules['forum']['instance']->id]);
 
         $found = false;
         $result = core_course_external::check_updates($course->id, $params);
@@ -3869,14 +3868,12 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->resetAfterTest();
         $generator = $this->getDataGenerator();
 
-        $courses = array_map(function($coursedata) use ($generator) {
-            return $generator->create_course($coursedata);
-        }, $coursedata);
-
         $student = $generator->create_user();
-
-        foreach ($courses as $course) {
-            $generator->enrol_user($student->id, $course->id, 'student');
+        if ($expectedexception === null) {
+            foreach ($coursedata as $record) {
+                $course = $generator->create_course($record + ['numsections' => 0]);
+                $generator->enrol_user($student->id, $course->id, 'student');
+            }
         }
 
         $this->setUser($student);

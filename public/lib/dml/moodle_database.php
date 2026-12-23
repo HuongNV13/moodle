@@ -128,6 +128,18 @@ abstract class moodle_database {
     /** @var string MD5 of settings used for connection. Used by MUC as an identifier. */
     private $settingshash;
 
+    /** @var int Schema revision shared by the PostgreSQL connections used in PHPUnit. */
+    private static int $phpunitschemaversion = 0;
+
+    /** @var int Schema revision of the column information on this connection. */
+    private int $phpunitcolumnversion = 0;
+
+    /** @var array Permanent table columns read from PostgreSQL during PHPUnit. */
+    private array $phpunitcolumns = [];
+
+    /** @var bool Whether the current delegated transaction has issued DDL. */
+    private bool $phpunittransactionddl = false;
+
     /** @var cache_application for column info */
     protected $metacache;
 
@@ -455,6 +467,11 @@ abstract class moodle_database {
 
                     // Set list of tables that are updated.
                     testing_util::set_table_modified_by_sql($sql);
+                    if (PHPUNIT_TEST && $type === SQL_QUERY_STRUCTURE && $this->get_dbfamily() === 'postgres') {
+                        // A batch may contain several different DDL statements.
+                        self::$phpunitschemaversion++;
+                        $this->phpunittransactionddl = $this->is_transaction_started();
+                    }
                 }
         }
 
@@ -670,7 +687,7 @@ abstract class moodle_database {
 
         // Some checks performed under debugging only
         if (debugging()) {
-            $columns = $this->get_columns($table);
+            $columns = $this->get_query_columns($table);
             if (empty($columns)) {
                 // no supported columns means most probably table does not exist
                 throw new dml_exception('ddltablenotexist', $table);
@@ -1178,7 +1195,20 @@ abstract class moodle_database {
             }
         }
 
-        $structure = $this->fetch_columns($table);
+        $reuse = PHPUNIT_TEST && $usecache && $this->get_dbfamily() === 'postgres'
+            && !$this->phpunittransactionddl && !$this->temptables->is_temptable($table);
+        if ($reuse && $this->phpunitcolumnversion !== self::$phpunitschemaversion) {
+            $this->phpunitcolumns = [];
+            $this->phpunitcolumnversion = self::$phpunitschemaversion;
+        }
+        if ($reuse && isset($this->phpunitcolumns[$table])) {
+            $structure = $this->phpunitcolumns[$table];
+        } else {
+            $structure = $this->fetch_columns($table);
+            if ($reuse && $structure) {
+                $this->phpunitcolumns[$table] = $structure;
+            }
+        }
 
         if ($usecache) {
             if ($this->temptables->is_temptable($table)) {
@@ -1189,6 +1219,21 @@ abstract class moodle_database {
         }
 
         return $structure;
+    }
+
+    /**
+     * Get the column metadata needed to validate a query.
+     *
+     * @param string $table The table name
+     * @return database_column_info[]
+     */
+    protected function get_query_columns(string $table): array {
+        if (PHPUNIT_TEST && get_class($this) === pgsql_native_moodle_database::class
+                && isset($this->phpunitcolumns[$table]) && !$this->phpunittransactionddl
+                && $this->phpunitcolumnversion === self::$phpunitschemaversion && !$this->temptables->is_temptable($table)) {
+            return $this->phpunitcolumns[$table];
+        }
+        return $this->get_columns($table);
     }
 
     /**
@@ -1215,6 +1260,10 @@ abstract class moodle_database {
      * @return void
      */
     public function reset_caches($tablenames = null) {
+        if (PHPUNIT_TEST && $this->get_dbfamily() === 'postgres') {
+            $this->phpunitcolumns = [];
+            self::$phpunitschemaversion++;
+        }
         if (!empty($tablenames)) {
             $dbmetapurged = false;
             foreach ($tablenames as $tablename) {
@@ -1233,6 +1282,31 @@ abstract class moodle_database {
             // Purge MUC as well.
             $this->get_metacache()->purge();
             $this->metacache = null;
+        }
+    }
+
+    /**
+     * Reset all PostgreSQL caches after a PHPUnit rollback and keep verified columns from the current schema.
+     *
+     * @internal
+     */
+    public function phpunit_reset_caches_after_rollback(): void {
+        if (!PHPUNIT_TEST) {
+            throw new coding_exception('Only available during PHPUnit tests.');
+        }
+        $columns = $this->phpunitcolumnversion === self::$phpunitschemaversion ? $this->phpunitcolumns : [];
+        $this->reset_caches();
+        $this->phpunitcolumns = $columns;
+        $this->phpunitcolumnversion = self::$phpunitschemaversion;
+    }
+
+    /**
+     * Other connections may have read the old schema while this transaction was open.
+     */
+    private function phpunit_schema_transaction_ended(): void {
+        if ($this->phpunittransactionddl) {
+            self::$phpunitschemaversion++;
+            $this->phpunittransactionddl = false;
         }
     }
 
@@ -1544,6 +1618,10 @@ abstract class moodle_database {
     public function get_records_menu($table, ?array $conditions=null, $sort='', $fields='*', $limitfrom=0, $limitnum=0) {
         $menu = array();
         if ($records = $this->get_records($table, $conditions, $sort, $fields, $limitfrom, $limitnum)) {
+            $columns = array_keys((array)$records[array_key_first($records)]);
+            if (count($columns) >= 2) {
+                return array_column($records, $columns[1], $columns[0]);
+            }
             foreach ($records as $record) {
                 $record = (array)$record;
                 $key   = array_shift($record);
@@ -1573,6 +1651,10 @@ abstract class moodle_database {
     public function get_records_select_menu($table, $select, ?array $params=null, $sort='', $fields='*', $limitfrom=0, $limitnum=0) {
         $menu = array();
         if ($records = $this->get_records_select($table, $select, $params, $sort, $fields, $limitfrom, $limitnum)) {
+            $columns = array_keys((array)$records[array_key_first($records)]);
+            if (count($columns) >= 2) {
+                return array_column($records, $columns[1], $columns[0]);
+            }
             foreach ($records as $record) {
                 $record = (array)$record;
                 $key   = array_shift($record);
@@ -1599,6 +1681,10 @@ abstract class moodle_database {
     public function get_records_sql_menu($sql, ?array $params=null, $limitfrom=0, $limitnum=0) {
         $menu = array();
         if ($records = $this->get_records_sql($sql, $params, $limitfrom, $limitnum)) {
+            $columns = array_keys((array)$records[array_key_first($records)]);
+            if (count($columns) >= 2) {
+                return array_column($records, $columns[1], $columns[0]);
+            }
             foreach ($records as $record) {
                 $record = (array)$record;
                 $key   = array_shift($record);
@@ -2734,6 +2820,7 @@ abstract class moodle_database {
 
         if (count($this->transactions) == 1) {
             // only commit the top most level
+            $this->phpunit_schema_transaction_ended();
             $this->commit_transaction();
         }
         array_pop($this->transactions);
@@ -2785,6 +2872,7 @@ abstract class moodle_database {
 
         if (count($this->transactions) == 1) {
             // only rollback the top most level
+            $this->phpunit_schema_transaction_ended();
             $this->rollback_transaction();
         }
         array_pop($this->transactions);
@@ -2815,6 +2903,7 @@ abstract class moodle_database {
      */
     public function force_transaction_rollback() {
         if ($this->transactions) {
+            $this->phpunit_schema_transaction_ended();
             try {
                 $this->rollback_transaction();
             } catch (dml_exception $e) {

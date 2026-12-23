@@ -192,28 +192,23 @@ final class stateactions_test extends \advanced_testcase {
      *
      * @param string $format The course will be created with this course format.
      * @param string $role The role of the user that will execute the method.
-     * @param string $method the method to call
-     * @param array $params the ids, targetsection and targetcm to use as params
-     * @param array $expectedresults List of the course module names expected after calling the method.
-     * @param bool $expectedexception If this call will raise an exception.
+     * @param array $cases The state requests to check against the course.
+     * @param bool $withcoursecontent Whether to create the sections and activities for this case.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('get_state_provider')]
     public function test_get_state(
         string $format,
         string $role,
-        string $method,
-        array $params,
-        array $expectedresults,
-        bool $expectedexception = false
+        array $cases,
+        bool $withcoursecontent = true,
     ): void {
         $this->resetAfterTest();
 
-        if ($format === 'singleactivity') {
-            // Single activity format does not have sections.
-            $course = $this->create_course($format, 0, []);
-        } else {
+        if ($withcoursecontent && $format !== 'singleactivity') {
             // Create a course with 3 sections, 1 of them hidden.
             $course = $this->create_course($format, 3, [2]);
+        } else {
+            $course = $this->create_course($format, 0, []);
         }
 
         $references = $this->course_references($course);
@@ -221,30 +216,50 @@ final class stateactions_test extends \advanced_testcase {
         // Create and enrol user using given role.
         $this->set_test_user_by_role($course, $role);
 
-        // Some formats, like social, can create some initial activity.
-        $modninfo = course_modinfo::instance($course);
-        $cms = $modninfo->get_cms();
-        $count = 0;
-        foreach ($cms as $cm) {
-            $references["initialcm{$count}"] = $cm->id;
-            $count++;
+        if ($withcoursecontent) {
+            // Some formats, like social, can create some initial activity.
+            $modninfo = course_modinfo::instance($course);
+            $cms = $modninfo->get_cms();
+            $count = 0;
+            foreach ($cms as $cm) {
+                $references["initialcm{$count}"] = $cm->id;
+                $count++;
+            }
+
+            if ($format === 'singleactivity') {
+                // Add some activities to the course. One visible and one hidden in section 0.
+                $references['cm0'] = $this->create_activity($course->id, 'forum', 0, true);
+                $references['cm1'] = $this->create_activity($course->id, 'book', 0, false);
+            } else {
+                // Add some activities to the course. One visible and one hidden in sections 0, 1 and 2.
+                $references['cm0'] = $this->create_activity($course->id, 'forum', 0, true);
+                $references['cm1'] = $this->create_activity($course->id, 'book', 0, false);
+                $references['cm2'] = $this->create_activity($course->id, 'assign', 1, true);
+                $references['cm3'] = $this->create_activity($course->id, 'book', 1, false);
+                $references['cm4'] = $this->create_activity($course->id, 'glossary', 2, true);
+                $references['cm5'] = $this->create_activity($course->id, 'page', 2, false);
+            }
         }
 
-        if ($format === 'singleactivity') {
-            // Add some activities to the course. One visible and one hidden in section 0.
-            $references['cm0'] = $this->create_activity($course->id, 'forum', 0, true);
-            $references['cm1'] = $this->create_activity($course->id, 'book', 0, false);
-        } else {
-            // Add some activities to the course. One visible and one hidden in sections 0, 1 and 2.
-            $references['cm0'] = $this->create_activity($course->id, 'forum', 0, true);
-            $references['cm1'] = $this->create_activity($course->id, 'book', 0, false);
-            $references['cm2'] = $this->create_activity($course->id, 'assign', 1, true);
-            $references['cm3'] = $this->create_activity($course->id, 'book', 1, false);
-            $references['cm4'] = $this->create_activity($course->id, 'glossary', 2, true);
-            $references['cm5'] = $this->create_activity($course->id, 'page', 2, false);
+        foreach ($cases as $name => $case) {
+            $this->check_state_request($course, $references, $name, $case);
         }
+    }
 
-        if ($expectedexception) {
+    /**
+     * Check the updates returned by a single state request.
+     *
+     * @param stdClass $course The test course
+     * @param array $references Map of fixture names to IDs
+     * @param string $name Scenario name for assertion failures
+     * @param array $case Request and expected results
+     */
+    private function check_state_request(stdClass $course, array $references, string $name, array $case): void {
+        $method = $case['method'];
+        $params = $case['params'];
+        $expectedresults = $case['expectedresults'];
+
+        if ($case['expectedexception']) {
             $this->expectException(moodle_exception::class);
         }
 
@@ -269,17 +284,17 @@ final class stateactions_test extends \advanced_testcase {
 
         // The state actions does not use create or remove actions because they are designed
         // to refresh parts of the state.
-        $this->assertEquals(0, $results['create']['count']);
-        $this->assertEquals(0, $results['remove']['count']);
+        $this->assertEquals(0, $results['create']['count'], $name);
+        $this->assertEquals(0, $results['remove']['count'], $name);
 
         // Validate we have all the expected entries.
         $expectedtotal = count($expectedresults['course']) + count($expectedresults['section']) + count($expectedresults['cm']);
-        $this->assertEquals($expectedtotal, $results['put']['count']);
+        $this->assertEquals($expectedtotal, $results['put']['count'], $name);
 
         // Validate course, section and cm.
-        foreach ($expectedresults as $name => $referencekeys) {
+        foreach ($expectedresults as $type => $referencekeys) {
             foreach ($referencekeys as $referencekey) {
-                $this->assertArrayHasKey($references[$referencekey], $results['put'][$name]);
+                $this->assertArrayHasKey($references[$referencekey], $results['put'][$type], $name);
             }
         }
     }
@@ -290,7 +305,7 @@ final class stateactions_test extends \advanced_testcase {
      * @return array the testing scenarios
      */
     public static function get_state_provider(): array {
-        return array_merge(
+        $cases = array_merge(
             static::course_state_provider('weeks'),
             static::course_state_provider('topics'),
             static::course_state_provider('social'),
@@ -320,6 +335,19 @@ final class stateactions_test extends \advanced_testcase {
             static::cm_state_provider('singleactivity', 'editingteacher'),
             static::cm_state_provider('singleactivity', 'student'),
         );
+        $datasets = [];
+        foreach ($cases as $name => $case) {
+            // PHPUnit ends the test at the expected exception, so each of those needs its own dataset.
+            $group = $case['expectedexception'] ? $name : "{$case['role']} {$case['format']} valid requests";
+            $datasets[$group] ??= [
+                'format' => $case['format'],
+                'role' => $case['role'],
+                'cases' => [],
+                'withcoursecontent' => $case['withcoursecontent'] ?? true,
+            ];
+            $datasets[$group]['cases'][$name] = $case;
+        }
+        return $datasets;
     }
 
     /**
@@ -432,6 +460,7 @@ final class stateactions_test extends \advanced_testcase {
                 ],
                 'expectedresults' => [],
                 'expectedexception' => true,
+                'withcoursecontent' => false,
             ],
             "$role $format section_state section 0" => [
                 'format' => $format,
@@ -498,6 +527,7 @@ final class stateactions_test extends \advanced_testcase {
                 ],
                 'expectedresults' => [],
                 'expectedexception' => true,
+                'withcoursecontent' => false,
             ],
             "$role $format section_state using target section" => [
                 'format' => $format,
@@ -566,6 +596,7 @@ final class stateactions_test extends \advanced_testcase {
                 ],
                 'expectedresults' => [],
                 'expectedexception' => true,
+                'withcoursecontent' => false,
             ],
             "$role $format cm_state visible cm" => [
                 'format' => $format,
@@ -646,6 +677,7 @@ final class stateactions_test extends \advanced_testcase {
                 ],
                 'expectedresults' => [],
                 'expectedexception' => true,
+                'withcoursecontent' => false,
             ],
         ];
     }

@@ -116,6 +116,21 @@ class component {
     protected static $apis = null;
     /** @var array list of all known classes that can be autoloaded */
     protected static $classmap = null;
+
+    /**
+     * @var array Maps each component to its classes and each class to its PHP file, with a structure like so:
+     *
+     * [
+     *     'mod_quiz' => [
+     *         'mod_quiz\\quiz_settings' => $CFG->dirroot . '/mod/quiz/classes/quiz_settings.php',
+     *         'mod_quiz\\event\\attempt_started' => $CFG->dirroot . '/mod/quiz/classes/event/attempt_started.php',
+     *     ],
+     * ]
+     */
+    private static array $classmapbyroot = [];
+
+    /** @var array|null The classmap used to build the current namespace index. */
+    private static ?array $classmapbyrootsource = null;
     /** @var array list of all classes that have been renamed to be autoloaded */
     protected static $classmaprenames = null;
     /** @var array list of some known files that can be included. */
@@ -124,6 +139,8 @@ class component {
     protected static $version = null;
     /** @var array|null Component caches captured for PHPUnit teardown resets. */
     protected static $phpunitcachebaseline = null;
+    /** @var bool Whether the initial PHPUnit component cache has already been considered. */
+    private static bool $phpunitbootstrapcachechecked = false;
     /** @var array list of the files to map. */
     protected static $filestomap = ['lib.php', 'settings.php'];
     /** @var array associative array of PSR-0 namespaces and corresponding paths. */
@@ -416,6 +433,9 @@ class component {
         }
 
         if (defined('IGNORE_COMPONENT_CACHE') && IGNORE_COMPONENT_CACHE) {
+            if (self::phpunit_load_bootstrap_cache()) {
+                return;
+            }
             self::fill_all_caches();
             return;
         }
@@ -575,6 +595,110 @@ class component {
 
         self::init();
         self::$phpunitcachebaseline = self::get_phpunit_resettable_caches();
+        if ((!defined('PHPUNIT_ISOLATED_TEST') || !PHPUNIT_ISOLATED_TEST) && ($path = self::get_phpunit_bootstrap_cache_path())) {
+            $cache = [
+                'context' => self::get_phpunit_bootstrap_cache_context(),
+                'version' => self::fetch_core_version(),
+                'properties' => self::$phpunitcachebaseline,
+            ];
+            if (@file_put_contents($path . '.tmp', serialize($cache)) !== false) {
+                @rename($path . '.tmp', $path);
+            }
+        }
+    }
+
+    /**
+     * Reuse the parent's initial component map only on an isolated process's first component lookup.
+     *
+     * A reset requested by test code must always discover the actual filesystem again.
+     *
+     * @return bool Whether the initial map was loaded.
+     */
+    private static function phpunit_load_bootstrap_cache(): bool {
+        if (self::$phpunitbootstrapcachechecked) {
+            return false;
+        }
+
+        self::$phpunitbootstrapcachechecked = true;
+
+        if (!defined('PHPUNIT_ISOLATED_TEST') || !PHPUNIT_ISOLATED_TEST) {
+            return false;
+        }
+
+        $path = self::get_phpunit_bootstrap_cache_path();
+
+        if ($path === null || !is_readable($path)) {
+            return false;
+        }
+
+        $cache = @unserialize(file_get_contents($path), ['allowed_classes' => [stdClass::class]]);
+
+        if (!is_array($cache) || !isset($cache['context'], $cache['version'], $cache['properties'])) {
+            return false;
+        }
+
+        if ($cache['context'] !== self::get_phpunit_bootstrap_cache_context() || $cache['version'] !== self::fetch_core_version()) {
+            return false;
+        }
+
+        $properties = $cache['properties'];
+
+        if (!is_array($properties) || !isset($properties['plugintypes'], $properties['classmap'])) {
+            return false;
+        }
+
+        if (array_keys($properties) !== array_keys(self::get_phpunit_resettable_caches())) {
+            return false;
+        }
+
+        foreach ($properties as $value) {
+            if ($value !== null && !is_array($value)) {
+                return false;
+            }
+        }
+
+        // Keep the source data available to tests that rebuild the map using mocked plugin types.
+        self::fetch_component_source('plugintypes');
+
+        foreach ($properties as $property => $value) {
+            self::${$property} = $value;
+        }
+
+        return true;
+    }
+
+    /**
+     * Get the paths which determine component discovery during bootstrap.
+     *
+     * @return array
+     */
+    private static function get_phpunit_bootstrap_cache_context(): array {
+        global $CFG;
+        return [$CFG->dirroot, $CFG->admin, $CFG->themedir ?? null];
+    }
+
+    /**
+     * Get the component cache path for this PHPUnit run.
+     *
+     * @return string|null The path, or null if cache sharing is unavailable.
+     */
+    private static function get_phpunit_bootstrap_cache_path(): ?string {
+        global $CFG;
+
+        $isphpunit = defined('PHPUNIT_TEST') && PHPUNIT_TEST;
+        $isutility = defined('PHPUNIT_UTIL') && PHPUNIT_UTIL;
+
+        if (!$isphpunit || $isutility || !isset($CFG->phpunit_dataroot)) {
+            return null;
+        }
+
+        $runid = getenv('MOODLE_PHPUNIT_HOOK_RUN');
+
+        if (!is_string($runid) || !preg_match('/\A[0-9a-f]{32}\z/', $runid)) {
+            return null;
+        }
+
+        return $CFG->phpunit_dataroot . '/phpunit/components-' . $runid . '-' . sha1($CFG->dirroot) . '.ser';
     }
 
     /**
@@ -589,6 +713,26 @@ class component {
         foreach (self::$phpunitcachebaseline as $property => $value) {
             self::${$property} = $value;
         }
+    }
+
+    /**
+     * Whether the component sources still match the initial PHPUnit state, so derived data can be reused between tests.
+     *
+     * Tests that mock plugins or plugin types change these sources. Otherwise this is cheap: restored values share their
+     * storage with the initial state.
+     *
+     * @return bool
+     */
+    public static function phpunit_has_initial_sources(): bool {
+        if (!defined('PHPUNIT_TEST') || !PHPUNIT_TEST || self::$phpunitcachebaseline === null) {
+            return false;
+        }
+        foreach (self::$phpunitcachebaseline as $property => $value) {
+            if (self::${$property} !== $value) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1515,6 +1659,30 @@ $cache = ' . var_export($cache, true) . ';
     }
 
     /**
+     * Get the classmap entries whose first namespace segment is the given root.
+     *
+     * The first lookup groups the classes by namespace root. Later lookups read the requested group directly
+     * until the classmap changes.
+     *
+     * @param string $root Frankenstyle component name, such as 'core' or 'mod_quiz'.
+     * @return array Class names and their paths
+     */
+    private static function get_classmap_for_namespace_root(string $root): array {
+        if (self::$classmapbyrootsource !== self::$classmap) {
+            self::$classmapbyroot = [];
+            foreach (self::$classmap as $classname => $classpath) {
+                $classroot = strstr($classname, '\\', true);
+                if ($classroot !== false) {
+                    self::$classmapbyroot[$classroot][$classname] = $classpath;
+                }
+            }
+        }
+        // Use the current classmap so the next lookup can skip comparing every entry.
+        self::$classmapbyrootsource = self::$classmap;
+        return self::$classmapbyroot[$root] ?? [];
+    }
+
+    /**
      * Returns all classes in a component matching the provided namespace.
      *
      * It checks that the class exists.
@@ -1534,7 +1702,14 @@ $cache = ' . var_export($cache, true) . ';
         if (isset($component) || !empty($namespace)) {
             // If a component parameter value is set we only want to look in that component.
             // Otherwise we want to check all components.
-            $component = (isset($component)) ? self::normalize_componentname($component) : '\w+';
+            if (isset($component)) {
+                $component = self::normalize_componentname($component);
+                $candidates = self::get_classmap_for_namespace_root($component);
+            } else {
+                $component = '\w+';
+                $candidates = self::$classmap;
+            }
+
             if ($namespace) {
                 // We will add them later.
                 $namespace = trim($namespace, '\\');
@@ -1544,7 +1719,7 @@ $cache = ' . var_export($cache, true) . ';
                 $namespace = $namespace . '\\\\';
             }
             $regex = '|^' . $component . '\\\\' . $namespace . '|';
-            $it = new RegexIterator(new ArrayIterator(self::$classmap), $regex, RegexIterator::GET_MATCH, RegexIterator::USE_KEY);
+            $it = new RegexIterator(new ArrayIterator($candidates), $regex, RegexIterator::GET_MATCH, RegexIterator::USE_KEY);
 
             // We want to be sure that they exist.
             foreach ($it as $classname => $classpath) {
@@ -2133,6 +2308,21 @@ $cache = ' . var_export($cache, true) . ';
         bool $includecore = false,
         bool $includedeprecated = false
     ): array {
+        self::init();
+        static $sources = [];
+        static $results = [];
+        $current = [self::$plugintypes, self::$plugins, self::$subsystems,
+            self::$deprecatedplugintypes, self::$deprecatedplugins];
+        if ($sources !== $current) {
+            $results = [];
+        }
+        // After a PHPUnit reset, use the restored arrays so later calls can skip comparing every entry.
+        $sources = $current;
+        $key = (int)$includecore + 2 * (int)$includedeprecated;
+        if (isset($results[$key])) {
+            return $results[$key];
+        }
+
         $componentnames = [];
         // Get all plugins.
         foreach (self::get_plugin_types() as $plugintype => $typedir) {
@@ -2157,7 +2347,7 @@ $cache = ' . var_export($cache, true) . ';
             }
         }
 
-        return $componentnames;
+        return $results[$key] = $componentnames;
     }
 
     /**

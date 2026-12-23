@@ -42,11 +42,12 @@ final class store_test extends \advanced_testcase {
         global $DB, $USER;
 
         $this->resetAfterTest();
-        $this->preventResetByRollback(); // Logging waits till the transaction gets committed.
 
         $this->setAdminUser();
         $realuserid = $USER->id;
         $user = self::getDataGenerator()->create_user();
+
+        $this->preventResetByRollback(); // Logging waits till the transaction gets committed.
 
         set_config('enabled_stores', 'logstore_standard', 'tool_log');
         set_config('buffersize', 0, 'logstore_standard');
@@ -106,7 +107,6 @@ final class store_test extends \advanced_testcase {
     public function test_log_writing(bool $jsonformat): void {
         global $DB;
         $this->resetAfterTest();
-        $this->preventResetByRollback(); // Logging waits till the transaction gets committed.
 
         // Apply JSON format system setting.
         set_config('jsonformat', $jsonformat ? 1 : 0, 'logstore_standard');
@@ -126,6 +126,8 @@ final class store_test extends \advanced_testcase {
         $this->assertCount(0, $stores);
 
         // Enable logging plugin.
+        $this->preventResetByRollback(); // Logging waits till the transaction gets committed.
+
         set_config('enabled_stores', 'logstore_standard', 'tool_log');
         set_config('buffersize', 0, 'logstore_standard');
         set_config('logguests', 1, 'logstore_standard');
@@ -325,13 +327,20 @@ final class store_test extends \advanced_testcase {
      * Verify that gc disabling works
      */
     public function test_gc_enabled_as_expected(): void {
-        if (!gc_enabled()) {
-            $this->markTestSkipped('Garbage collector (gc) is globally disabled.');
+        $gcenabled = gc_enabled();
+        gc_enable();
+        try {
+            $this->disable_gc();
+            $this->assertTrue($this->wedisabledgc);
+            $this->assertFalse(gc_enabled());
+        } finally {
+            $this->wedisabledgc = false;
+            if ($gcenabled) {
+                gc_enable();
+            } else {
+                gc_disable();
+            }
         }
-
-        $this->disable_gc();
-        $this->assertTrue($this->wedisabledgc);
-        $this->assertFalse(gc_enabled());
     }
 
     /**
@@ -470,12 +479,10 @@ final class store_test extends \advanced_testcase {
     public function test_backup_restore(bool $jsonformat): void {
         global $DB;
         $this->resetAfterTest();
-        $this->preventResetByRollback();
 
         // Enable logging plugin.
         set_config('enabled_stores', 'logstore_standard', 'tool_log');
         set_config('buffersize', 0, 'logstore_standard');
-        $manager = get_log_manager(true);
 
         // User must be enrolled in course.
         $generator = $this->getDataGenerator();
@@ -486,14 +493,19 @@ final class store_test extends \advanced_testcase {
 
         // Apply JSON format system setting.
         set_config('jsonformat', $jsonformat ? 1 : 0, 'logstore_standard');
+        $store = get_log_manager(true)->get_readers()['logstore_standard'];
 
-        // Create some log data in a course - one with other data, one without.
-        \logstore_standard\event\unittest_executed::create([
+        // Write the fixture logs directly so the test can use rollback.
+        $store->write(\logstore_standard\event\unittest_executed::create([
                 'context' => \context_course::instance($course->id),
-                'other' => ['sample' => 5, 'xx' => 10]])->trigger();
-        $this->waitForSecond();
-        \logstore_standard\event\unittest_executed::create([
-                'context' => \context_course::instance($course->id)])->trigger();
+                'other' => ['sample' => 5, 'xx' => 10]]));
+        // Keep the two log entries in a consistent order through backup and restore.
+        $DB->set_field('logstore_standard_log', 'timecreated', time() - 1, [
+            'courseid' => $course->id,
+            'target' => 'unittest',
+        ]);
+        $store->write(\logstore_standard\event\unittest_executed::create([
+                'context' => \context_course::instance($course->id)]));
 
         $records = array_values($DB->get_records('logstore_standard_log',
                 ['courseid' => $course->id, 'target' => 'unittest'], 'timecreated'));

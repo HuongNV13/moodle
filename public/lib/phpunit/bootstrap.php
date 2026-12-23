@@ -62,6 +62,20 @@ if (defined('PHPUNIT_TEST')) {
 /** PHPUnit testing framework active */
 define('PHPUNIT_TEST', true);
 
+(function () {
+    // Determine if this test is being run with isolation.
+    // This is tricky because neither PHPUnit, nor PHP provide an official way to work this out.
+    // PHPUnit does set a value, but not until later on and we need this earlier.
+    // PHPUnit runs isolated tests by creating a class on the fly and running it through proc_open as standard input.
+    // There is no other legitimate reason to run PHPUnit this way that I'm aware of.
+    // When run in this way, PHP sets the value of $_SERVER['PHP_SELF'] to "Standard input code".
+    // It has done this since 2016, and it is unlikely to change.
+    define(
+        'PHPUNIT_ISOLATED_TEST',
+        $_SERVER['PHP_SELF'] === 'Standard input code',
+    );
+})();
+
 if (!defined('PHPUNIT_UTIL')) {
     /** Identifies utility scripts - the database does not need to be initialised */
     define('PHPUNIT_UTIL', false);
@@ -225,26 +239,70 @@ error_reporting($CFG->debug);
 ini_set('display_errors', '1');
 ini_set('log_errors', '1');
 
+// Use APCu when available, preserving explicitly configured cache stores.
+if (
+    !defined('TEST_CACHE_USING_APPLICATION_STORE')
+    && (!defined('TEST_CACHE_USING_ALT_CACHE_CONFIG_PATH') || !TEST_CACHE_USING_ALT_CACHE_CONFIG_PATH)
+    && empty($CFG->altcacheconfigpath)
+    && function_exists('apcu_enabled')
+    && apcu_enabled()
+) {
+    define('TEST_CACHE_USING_APPLICATION_STORE', 'apcu');
+}
+
 // Some ugly hacks.
 $CFG->themerev = 1;
 $CFG->jsrev = 1;
+// PHPUnit clears caches between tests, so language strings only need request caching.
+$CFG->langrev = -1;
 
-(function () {
-    // Determine if this test is being run with isolation.
-    // This is tricky because neither PHPUnit, nor PHP provide an official way to work this out.
-    // PHPUnit does set a value, but not until later on and we need this earlier.
-    // PHPUnit runs isolated tests by creating a class on the fly and running it through proc_open as standard input.
-    // There is no other legitimate reason to run PHPUnit this way that I'm aware of.
-    // When run in this way, PHP sets the value of $_SERVER['PHP_SELF'] to "Standard input code".
-    // It has done this since 2016, and it is unlikely to change.
-    define(
-        'PHPUNIT_ISOLATED_TEST',
-        $_SERVER['PHP_SELF'] === 'Standard input code',
-    );
-})();
 
 // Load test case stub classes and other stuff.
 require_once("$CFG->dirroot/lib/phpunit/lib.php");
+
+// Share this run's hook cache with isolated tests.
+if (!PHPUNIT_UTIL) {
+    (static function () use ($CFG): void {
+        $runid = PHPUNIT_ISOLATED_TEST ? getenv('MOODLE_PHPUNIT_HOOK_RUN') : bin2hex(random_bytes(16));
+        if (!is_string($runid) || !preg_match('/\A[0-9a-f]{32}\z/', $runid)) {
+            return;
+        }
+
+        $directory = $CFG->dataroot . '/phpunit';
+        if (!is_dir($directory) || !is_writable($directory)) {
+            return;
+        }
+
+        $path = $directory . '/hooks-' . $runid . '-' . sha1($CFG->dirroot) . '.json';
+        $componentpath = $directory . '/components-' . $runid . '-' . sha1($CFG->dirroot) . '.ser';
+
+        if (PHPUNIT_ISOLATED_TEST && !is_readable($path)) {
+            return;
+        }
+
+        \core\hook\manager::phpunit_set_bootstrap_cache_path($path);
+
+        if (!PHPUNIT_ISOLATED_TEST) {
+            $previous = getenv('MOODLE_PHPUNIT_HOOK_RUN');
+            putenv('MOODLE_PHPUNIT_HOOK_RUN=' . $runid);
+
+            $owner = getmypid();
+            register_shutdown_function(static function () use ($path, $componentpath, $owner, $previous): void {
+                if (getmypid() !== $owner) {
+                    return;
+                }
+
+                foreach ([$path, $componentpath, $componentpath . '.tmp'] as $cachepath) {
+                    if (is_file($cachepath)) {
+                        unlink($cachepath);
+                    }
+                }
+
+                putenv($previous === false ? 'MOODLE_PHPUNIT_HOOK_RUN' : 'MOODLE_PHPUNIT_HOOK_RUN=' . $previous);
+            });
+        }
+    })();
+}
 
 // Finish moodle init.
 define('ABORT_AFTER_CONFIG_CANCEL', true);
@@ -262,9 +320,10 @@ if (PHPUNIT_UTIL) {
 }
 
 // Make sure the hook manager gets initialised before anybody tries to override callbacks,
-// this is not using caches intentionally to help with development.
+// using a fresh cache each run so PHPUnit picks up edits to the hook definitions.
 // Note: We cannot use DI at this point in the bootstrap either.
 \core\hook\manager::get_instance();
+\core\hook\manager::phpunit_set_bootstrap_cache_path(null);
 
 // Is database and dataroot ready for testing?
 [$errorcode, $message] = \core\test\phpunit\phpunit_util::testing_ready_problem();

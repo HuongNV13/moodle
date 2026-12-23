@@ -228,6 +228,7 @@ final class model_test extends \advanced_testcase {
 
     public function test_unique_id(): void {
         global $DB;
+        $clock = $this->mock_clock_with_frozen($this->modelobj->version);
         $originaluniqueid = $this->model->get_unique_id();
 
         // Same id across instances.
@@ -252,14 +253,14 @@ final class model_test extends \advanced_testcase {
         $this->model->mark_as_trained();
         $this->assertEquals($originaluniqueid, $this->model->get_unique_id());
 
-        // Wait for the current timestamp to change.
-        $this->waitForSecond();
+        // Advance the clock to give the changed model a new version.
+        $clock->bump();
         $this->model->enable('\core\analytics\time_splitting\deciles');
         $this->assertNotEquals($originaluniqueid, $this->model->get_unique_id());
         $uniqueid = $this->model->get_unique_id();
 
-        // Wait for the current timestamp to change.
-        $this->waitForSecond();
+        // Advance the clock to give the changed model a new version.
+        $clock->bump();
         $this->model->enable('\core\analytics\time_splitting\quarters');
         $this->assertNotEquals($originaluniqueid, $this->model->get_unique_id());
         $this->assertNotEquals($uniqueid, $this->model->get_unique_id());
@@ -288,6 +289,8 @@ final class model_test extends \advanced_testcase {
      */
     public function test_model_timelimit(): void {
         global $DB;
+
+        $clock = $this->mock_clock_with_frozen();
         set_config('modeltimelimit', 2, 'analytics');
 
         $courses = array();
@@ -301,16 +304,15 @@ final class model_test extends \advanced_testcase {
         $analyser = new \core\analytics\analyser\courses(1, $target, [], [], []);
 
         $result = new \core_analytics\local\analysis\result_array(1, false, []);
-        $analysis = new \test_analysis($analyser, false, $result);
+        $analysis = new \test_analysis($analyser, false, $result, $clock);
 
-        // Each analysable element takes 0.5 secs minimum (test_analysis), so the max (and likely) number of analysable
-        // elements that will be processed is 2.
+        // Each analysable advances the clock by one second, so each limited run processes two.
         $analysis->run();
         $params = array('modelid' => 1, 'action' => 'prediction');
-        $this->assertLessThanOrEqual(2, $DB->count_records('analytics_used_analysables', $params));
+        $this->assertEquals(2, $DB->count_records('analytics_used_analysables', $params));
 
         $analysis->run();
-        $this->assertLessThanOrEqual(4, $DB->count_records('analytics_used_analysables', $params));
+        $this->assertEquals(4, $DB->count_records('analytics_used_analysables', $params));
 
         // Check that analysable elements have been processed following the analyser order
         // (course->sortorder here). We can not check this nicely after next get_unlabelled_data round
@@ -338,7 +340,7 @@ final class model_test extends \advanced_testcase {
 
         // Training and prediction data do not get mixed.
         $result = new \core_analytics\local\analysis\result_array(1, false, []);
-        $analysis = new \test_analysis($analyser, false, $result);
+        $analysis = new \test_analysis($analyser, false, $result, $clock);
         $analysis->run();
         $params = array('modelid' => 1, 'action' => 'training');
         $this->assertLessThanOrEqual(2, $DB->count_records('analytics_used_analysables', $params));

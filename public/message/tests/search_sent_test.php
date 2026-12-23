@@ -64,7 +64,6 @@ final class search_sent_test extends \advanced_testcase {
         $user1 = self::getDataGenerator()->create_user();
         $user2 = self::getDataGenerator()->create_user();
 
-        $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
         $message = new \core\message\message();
@@ -112,14 +111,13 @@ final class search_sent_test extends \advanced_testcase {
      * Indexing messages, with restricted contexts.
      */
     public function test_message_sent_indexing_contexts(): void {
-        global $SITE;
+        global $DB, $SITE;
 
         $searcharea = \core_search\manager::get_search_area($this->messagesentareaid);
 
         $user1 = self::getDataGenerator()->create_user();
         $user2 = self::getDataGenerator()->create_user();
 
-        $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
         // Send first message.
@@ -135,10 +133,10 @@ final class search_sent_test extends \advanced_testcase {
         $message->notification = 0;
         $message->component = 'moodle';
         $message->name = 'instantmessage';
-        message_send($message);
+        $messageid = message_send($message);
 
-        // Ensure that ordering by timestamp will return in consistent order.
-        $this->waitForSecond();
+        // Give the messages distinct timestamps for consistent ordering.
+        $DB->set_field('messages', 'timecreated', time() - 1, ['id' => $messageid]);
 
         // Send second message in opposite direction.
         $message = new \core\message\message();
@@ -201,7 +199,6 @@ final class search_sent_test extends \advanced_testcase {
         $user1 = self::getDataGenerator()->create_user();
         $user2 = self::getDataGenerator()->create_user();
 
-        $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
         $message = new \core\message\message();
@@ -248,7 +245,6 @@ final class search_sent_test extends \advanced_testcase {
         $user2 = self::getDataGenerator()->create_user();
         $user3 = self::getDataGenerator()->create_user();
 
-        $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
         $message = new \core\message\message();
@@ -317,7 +313,6 @@ final class search_sent_test extends \advanced_testcase {
         $user1 = self::getDataGenerator()->create_user();
         $user2 = self::getDataGenerator()->create_user();
 
-        $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
         $message = new \core\message\message();

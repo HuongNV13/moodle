@@ -96,7 +96,12 @@ abstract class advanced_testcase extends base_testcase {
         if ($this->resetAfterTest === true) {
             if ($this->testdbtransaction) {
                 $DB->force_transaction_rollback();
-                phpunit_util::reset_all_database_sequences();
+                if ($DB->get_dbfamily() === 'postgres') {
+                    phpunit_util::reset_all_database_sequences(transactional: false);
+                    $DB->phpunit_reset_caches_after_rollback();
+                } else {
+                    phpunit_util::reset_all_database_sequences();
+                }
                 phpunit_util::$lastdbwrites = $DB->perf_get_writes(); // No db reset necessary.
             }
             self::resetAllData(null);
