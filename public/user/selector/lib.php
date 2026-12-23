@@ -22,11 +22,12 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use core_user\fields;
+
 /**
  * The default size of a user selector.
  */
 define('USER_SELECTOR_DEFAULT_ROWS', 20);
-use core_user\fields;
 
 /**
  * Base class for user selectors.
@@ -530,12 +531,12 @@ abstract class user_selector_base {
      * @param string $search the text to search for.
      * @param string $u the table alias for the user table in the query being
      *      built. May be ''.
-     * @return array an array with four elements:
+     * @return array an array with five elements:
      *      1: a fragment of SQL of SELECT user fields
      *      2: a fragment of SQL to go in the JOIN of clause the query
      *      3: a fragment of SQL to go in the WHERE clause of the query
      *      4: a fragment of SQL sort to go in the ORDER BY clause of the query
-     *      5: an array containing any required parameters this uses ? style placeholders.
+     *      5: an array containing any required parameters. This uses named placeholders.
      */
     protected function search_sql_with_custom_field(
         string $search,

@@ -700,6 +700,38 @@ final class fields_test extends \advanced_testcase {
     }
 
     /**
+     * Test exact match and falsy search text ("0") on standard and custom profile fields.
+     *
+     * @covers \core_user\fields::get_sql_part_for_user_searching
+     */
+    public function test_get_sql_part_for_user_searching_exact_and_falsy_search(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $fields = $this->init_for_sql_tests();
+        $zerouser = $this->getDataGenerator()->create_user(['city' => '0']);
+
+        $find = function (string $search, int $searchtype) use ($fields, $DB): array {
+            [$selectsql, $joinsql, $wheresql, $sortsql, $params] = $fields->get_sql_part_for_user_searching(
+                $search,
+                'u',
+                $searchtype
+            );
+            return array_keys($DB->get_records_sql(
+                "SELECT u.id, $selectsql FROM {user} u $joinsql WHERE $wheresql ORDER BY $sortsql",
+                $params
+            ));
+        };
+
+        // Exact match on a custom profile field only matches the whole value.
+        $this->assertEquals([$this->user1->id], $find('A1', fields::USER_SEARCH_EXACT_MATCH));
+        $this->assertEquals([], $find('A', fields::USER_SEARCH_EXACT_MATCH));
+        $this->assertEquals([], $find('A%', fields::USER_SEARCH_EXACT_MATCH));
+
+        // A search text of "0" is a real search, not "no search".
+        $this->assertEquals([$zerouser->id], $find('0', fields::USER_SEARCH_EXACT_MATCH));
+    }
+
+    /**
      * Regression test for MDL-77742.
      *
      * The id field must never be included in the text search conditions built by

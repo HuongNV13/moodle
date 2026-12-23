@@ -596,7 +596,7 @@ class fields {
      *
      * @param string $search the text to search for.
      * @param string $tablealias Optional (but recommended) alias for user table in query, e.g. 'u'
-     * @param int $searchtype $searchtype If 0(default): searches at start, 1: searches in the middle of names
+     * @param int $searchtype If 0 (default): searches at start, 1: searches in the middle of names
      *      2: search exact match.
      * @param array|null $excludeuserids Array of user ids to exclude (empty = don't exclude)
      * @param array|null $includeuserids if specified, only returns users that have ids
@@ -642,7 +642,8 @@ class fields {
         $searchablefields = $userfields;
         unset($searchablefields['id']);
         $cpfields = [];
-        if ($search) {
+        $hassearch = $search !== '';
+        if ($hassearch) {
             // IF we have any search key, we want update the search query base on search type.
             $userfieldsjoin = [];
             foreach ($searchablefields as $fieldname => $userfield) {
@@ -672,8 +673,13 @@ class fields {
                 $ufwhere = '(' . implode(' OR ', $ufconditions) . ') AND ';
                 $ufwhere .= implode(' AND ', $ufextraconditions);
                 // Create sql and params for user custom profile field.
-                $cpfwhere = $DB->sql_like('subuid.data', ":uidcondition", false, false);
-                $cpfjoinparams['uidcondition'] = $searchquery;
+                if ($searchtype === self::USER_SEARCH_EXACT_MATCH) {
+                    // The data column is a text column, so it must be wrapped to be compared with '='.
+                    $cpfwhere = $DB->sql_compare_text('subuid.data') . ' = ' . $DB->sql_compare_text(':uidcondition');
+                } else {
+                    $cpfwhere = $DB->sql_like('subuid.data', ':uidcondition', false, false);
+                }
+                $cpfjoinparams = ['uidcondition' => $searchquery];
 
                 [$cpfinsql, $cpfinparams] = $DB->get_in_or_equal(array_keys($cpfields), SQL_PARAMS_NAMED);
                 $cpfjoinparams = array_merge($ufparams, $ufextraparams, $cpfjoinparams, $cpfinparams);
@@ -696,7 +702,7 @@ class fields {
         $whereparams = [];
         $whereconditions = [];
         // Build the WHERE sql fragment.
-        if ($search && !$cpfields) {
+        if ($hassearch && !$cpfields) {
             [, $conditions, $whereparams] = $this->build_user_field_conditions(
                 $search,
                 $searchablefields,
@@ -716,11 +722,12 @@ class fields {
         // Build SORT sql fragment.
         $sortsql = "{$tablealias}lastname, {$tablealias}firstname, {$tablealias}id";
         $sortparams = [];
-        if ($search) {
-            $fieldstocheck = array_merge(
+        if ($hassearch) {
+            // The first and last names are always checked, so skip them if they are also identity fields.
+            $fieldstocheck = array_unique(array_merge(
                 [$tablealias . 'firstname', $tablealias . 'lastname'],
                 array_values($searchablefields)
-            );
+            ));
 
             $exactconditions = [];
             $paramkey = 'usersortexact1';
@@ -741,8 +748,9 @@ class fields {
     }
 
     /**
-     * Get SQL WHERE fragment to check a user is active. Can alse include or exclude a given list of user ids."
-     * Then, on a separate line "Include means that only user ids in this list will be included in the query results.
+     * Get SQL WHERE fragments to check a user is active. Can also include or exclude a given list of user ids.
+     *
+     * Include means that only user ids in this list will be included in the query results.
      *
      * @param string $tablealias alias for user table in query, e.g. 'u'
      * @param array|null $excludeuserids Array of user ids to exclude (empty = don't exclude)
@@ -781,11 +789,6 @@ class fields {
             $extraconditions[] = $tablealias . 'id ' . $usertest;
             $extraparams = array_merge($extraparams, $userparams);
         }
-        // In case there are no conditions, add one result (this makes it easier to combine
-        // this with an existing query as you can always add AND $sql).
-        if (empty($extraconditions)) {
-            $extraconditions[] = '1 = 1';
-        }
         return [$extraconditions, $extraparams];
     }
 
@@ -821,7 +824,7 @@ class fields {
         }
         $extrawhereconditions = [
             $DB->sql_fullname($tablealias . 'firstname', $tablealias . 'lastname'),
-            $extrawhereconditions[] = $tablealias . 'lastname',
+            $tablealias . 'lastname',
         ];
         foreach ($extrawhereconditions as $index => $condition) {
             $userfieldconditions[$index] = $DB->sql_like($condition, ":{$prefix}con{$i}00", false, false);
