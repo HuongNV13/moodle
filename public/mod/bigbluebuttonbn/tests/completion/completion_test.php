@@ -281,6 +281,9 @@ final class completion_test extends \advanced_testcase {
      * @return array[]
      */
     public static function custom_completion_data_provider(): array {
+        global $CFG;
+        require_once($CFG->libdir . '/completionlib.php');
+
         return [
             'simple' => [
                 'customcompletionrules' => [
