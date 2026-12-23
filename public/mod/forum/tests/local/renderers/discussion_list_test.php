@@ -99,7 +99,7 @@ final class discussion_list_test extends \advanced_testcase {
     public function test_cutoff_notice(): void {
         $this->resetAfterTest();
         $notices = $this->export_notices(['cutoffdate' => time() - DAYSECS]);
-        $this->assert_single_notice($notices, get_string('cutoffdatereached', 'forum'), 'info');
+        $this->assert_single_notice($notices, get_string('cutoffdatereached', 'forum'), 'warning');
     }
 
     /**
@@ -208,7 +208,7 @@ final class discussion_list_test extends \advanced_testcase {
     }
 
     /**
-     * Notices appear in a fixed order: cut-off, throttling, group, Q&A.
+     * Notices appear in a fixed order: warnings first (cut-off, group), then info (throttling, Q&A).
      */
     public function test_notice_order(): void {
         $this->resetAfterTest();
@@ -222,11 +222,11 @@ final class discussion_list_test extends \advanced_testcase {
 
         $this->assertSame([
             get_string('cutoffdatereached', 'forum'),
+            get_string('cannotadddiscussiongroup', 'mod_forum'),
             get_string('thisforumisthrottled', 'forum', [
                 'blockafter' => 3,
                 'blockperiod' => get_string('secondstotime' . DAYSECS),
             ]),
-            get_string('cannotadddiscussiongroup', 'mod_forum'),
             get_string('qandanotify', 'forum'),
         ], array_column($notices, 'message'));
     }

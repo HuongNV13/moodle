@@ -62,6 +62,9 @@ class discussion_list_notices {
     /**
      * Get the notices to show above the discussion list, in display order.
      *
+     * Warnings come first, then info notices, so the notices that stop the user from posting are seen first.
+     * Within each level, the notices keep the order below.
+     *
      * Each notice is an array with:
      * - type: the level, 'info' or 'warning'. These are the notification::NOTIFY_* values and also MDS Alert types.
      *   The MDS Alert has four types (info, success, warning, danger), but Moodle's NOTIFY_ERROR is 'error', not 'danger'.
@@ -79,9 +82,10 @@ class discussion_list_notices {
         $capabilitymanager = $this->capabilitymanager;
         $notices = [];
 
+        // A warning, because after the cut-off date students can no longer post.
         if ($forum->is_cutoff_date_reached()) {
             $notices[] = $this->notice(
-                notification::NOTIFY_INFO,
+                notification::NOTIFY_WARNING,
                 self::KIND_CUTOFF,
                 get_string('cutoffdatereached', 'mod_forum'),
             );
@@ -133,6 +137,13 @@ class discussion_list_notices {
                 get_string('allowsdiscussions', 'mod_forum'),
             );
         }
+
+        // Warnings first. The sort is stable, so each level keeps the order above.
+        usort(
+            $notices,
+            fn(array $a, array $b): int =>
+                ($b['type'] === notification::NOTIFY_WARNING) <=> ($a['type'] === notification::NOTIFY_WARNING),
+        );
 
         return $notices;
     }
