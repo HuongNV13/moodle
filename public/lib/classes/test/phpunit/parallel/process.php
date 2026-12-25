@@ -72,6 +72,56 @@ class process {
     }
 
     /**
+     * Get the database prefix of a process, the main prefix with the process number before the trailing underscore.
+     *
+     * The main test site drops all the tables starting with its prefix, so the prefix of a process must not start with it.
+     * It must not be longer than the maximum length of a prefix either. Stops with a configuration error when that is not
+     * possible, use $CFG->phpunit_parallel_run to set the prefixes then.
+     *
+     * @param string $prefix The prefix of the main test site.
+     * @param int $process The process number starting from 1.
+     * @return string
+     */
+    public static function get_prefix(
+        string $prefix,
+        int $process,
+    ): string {
+        $base = rtrim($prefix, '_');
+        $processprefix = "{$base}{$process}_";
+        if (str_starts_with($processprefix, $prefix)) {
+            // The main prefix has no trailing underscore (phpu would give phpu1_, which it would drop too), so put the
+            // process number first instead (w1_phpu_).
+            $processprefix = "w{$process}_{$base}_";
+        }
+
+        // This runs during the bootstrap, before the class loader of Moodle is ready.
+        if (!class_exists(\xmldb_table::class, false)) {
+            require_once(dirname(__DIR__, 4) . '/xmldb/xmldb_object.php');
+            require_once(dirname(__DIR__, 4) . '/xmldb/xmldb_table.php');
+        }
+
+        if (str_starts_with($processprefix, $prefix)) {
+            \phpunit_bootstrap_error(
+                PHPUNIT_EXITCODE_CONFIGERROR,
+                "The prefix of parallel process {$process} ({$processprefix}) starts with \$CFG->phpunit_prefix ({$prefix}), " .
+                    'so it would be dropped with the main test site. Use a $CFG->phpunit_prefix ending with an underscore ' .
+                    'or set the prefixes in $CFG->phpunit_parallel_run, can not run tests!',
+            );
+        }
+
+        if (strlen($processprefix) > \xmldb_table::PREFIX_MAX_LENGTH) {
+            \phpunit_bootstrap_error(
+                PHPUNIT_EXITCODE_CONFIGERROR,
+                "The prefix of parallel process {$process} ({$processprefix}) is longer than " .
+                    \xmldb_table::PREFIX_MAX_LENGTH . ' characters. Use a shorter $CFG->phpunit_prefix ' .
+                    'or set the prefixes in $CFG->phpunit_parallel_run, can not run tests!',
+            );
+        }
+
+        return $processprefix;
+    }
+
+    /**
      * Fix the phpunit_* settings for the parallel run process this script is running in.
      *
      * - phpunit_dataroot = phpunit_dataroot/phpunit/phpunitrun{process}
@@ -109,7 +159,7 @@ class process {
         // the tables starting with its prefix, so the prefix of a process must not start with the main prefix.
         // Only the number is added to keep the prefix short, as table names have a maximum length.
         if (isset($CFG->phpunit_prefix) && !isset($overrides['phpunit_prefix'])) {
-            $CFG->phpunit_prefix = rtrim($CFG->phpunit_prefix, '_') . "{$process}_";
+            $CFG->phpunit_prefix = self::get_prefix($CFG->phpunit_prefix, $process);
         }
 
         foreach (self::ALLOWED_OVERRIDES as $name) {
