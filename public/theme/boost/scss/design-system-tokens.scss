@@ -1,3 +1,26 @@
 // Design tokens only - legacy SCSS variables. For contexts (e.g. the editor)
 // that need MDS variables without the CSS custom properties or component styles.
+
+// The design system primary tokens are built from its blue ramp, so they are re-pointed here when the site has a
+// brand colour: $primary is only defined at this point if the pre SCSS set it. The mix proportions are those of
+// the blue ramp. This must come before the token import, which only fills in what is not already set.
+// Tokens which the design system aliases to these (links, borders and focus) follow without being listed.
+@if variable-exists(primary) {
+    $mds-bg-interactive-primary-default:       $primary !default;
+    $mds-bg-interactive-primary-default-light: mix(#fff, $primary, 90%) !default;
+    $mds-bg-interactive-primary-hover:         mix(#000, $primary, 20%) !default;
+    $mds-bg-interactive-primary-active:        mix(#000, $primary, 40%) !default;
+    $mds-bg-interactive-primary-disabled:      mix(#fff, $primary, 60%) !default;
+    $mds-bg-feedback-primary-default:          $primary !default;
+    $mds-bg-feedback-primary-light:            mix(#fff, $primary, 90%) !default;
+    $mds-bg-feedback-primary-subtle:           mix(#fff, $primary, 80%) !default;
+    $mds-border-interactive-primary-active:    mix(#000, $primary, 20%) !default;
+    $mds-border-interactive-primary-disabled:  mix(#fff, $primary, 40%) !default;
+    $mds-border-feedback-primary:              mix(#fff, $primary, 60%) !default;
+    $mds-text-link-primary-disabled:           mix(#fff, $primary, 40%) !default;
+    $mds-text-feedback-primary:                mix(#000, $primary, 60%) !default;
+    $mds-spinner-primary-track:                mix(#fff, $primary, 80%) !default;
+    $mds-spinner-primary-indicator:            mix(#000, $primary, 40%) !default;
+}
+
 @import "../../../../lib/bundles/design-system/scss/tokens/_index.legacy";
