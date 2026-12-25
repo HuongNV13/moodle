@@ -55,7 +55,10 @@ final class process_test extends \advanced_testcase {
      * @param string|null $paratest The value of PARATEST, null to remove it.
      * @param string|null $token The value of TEST_TOKEN, null to remove it.
      */
-    private function set_environment(?string $paratest, ?string $token): void {
+    private function set_environment(
+        ?string $paratest,
+        ?string $token,
+    ): void {
         putenv($paratest === null ? 'PARATEST' : "PARATEST={$paratest}");
         putenv($token === null ? 'TEST_TOKEN' : "TEST_TOKEN={$token}");
     }
@@ -76,7 +79,11 @@ final class process_test extends \advanced_testcase {
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('get_current_provider')]
-    public function test_get_current(?string $paratest, ?string $token, int $expected): void {
+    public function test_get_current(
+        ?string $paratest,
+        ?string $token,
+        int $expected,
+    ): void {
         $this->set_environment($paratest, $token);
         $this->assertSame($expected, process::get_current());
     }
@@ -104,6 +111,8 @@ final class process_test extends \advanced_testcase {
 
         $this->set_environment('1', '2');
         $CFG->phpunit_dataroot = '/path/to/dataroot/';
+        // The default behaviour must not depend on the config.php of the site running the tests.
+        unset($CFG->phpunit_parallel_run);
         $CFG->phpunit_prefix = 'phpu_';
 
         process::update_cfg();
@@ -111,6 +120,14 @@ final class process_test extends \advanced_testcase {
         $this->assertSame(2, $CFG->phpunit_parallel_process);
         $this->assertSame('/path/to/dataroot/phpunit/phpunitrun2', $CFG->phpunit_dataroot);
         $this->assertSame('phpu2_', $CFG->phpunit_prefix);
+    }
+
+    public function test_get_prefix(): void {
+        $this->assertSame('phpu1_', process::get_prefix('phpu_', 1));
+        $this->assertSame('phpu12_', process::get_prefix('phpu_', 12));
+        $this->assertSame('t3_', process::get_prefix('t_', 3));
+        // Without a trailing underscore, the prefix of the process must not start with the main prefix.
+        $this->assertSame('w2_phpu_', process::get_prefix('phpu', 2));
     }
 
     public function test_update_cfg_with_overrides(): void {

@@ -42,6 +42,20 @@ class initialiser {
     }
 
     /**
+     * Get the command line to run a script of the tool_phpunit command line scripts, with the PHP running this script.
+     *
+     * @param string $script The name of the script without extension, for example util.
+     * @param string[] $args The arguments.
+     * @return string
+     */
+    public static function get_command(
+        string $script,
+        array $args = [],
+    ): string {
+        return runner::build_command(self::get_cli_directory() . "/{$script}.php", $args);
+    }
+
+    /**
      * Initialise the test site of a process, installing or reinstalling it as required.
      *
      * @param int $process The parallel run process number starting from 1, or 0 for the main test site.
@@ -57,15 +71,13 @@ class initialiser {
             putenv('TEST_TOKEN');
         }
 
-        $util = 'php ' . escapeshellarg(self::get_cli_directory() . '/util.php');
-
         $output = null;
-        exec("{$util} --diag", $output, $code);
+        exec(self::get_command('util', ['--diag']), $output, $code);
         if ($code == PHPUNIT_EXITCODE_INSTALL) {
-            passthru("{$util} --install", $code);
+            passthru(self::get_command('util', ['--install']), $code);
         } else if ($code == PHPUNIT_EXITCODE_REINSTALL) {
-            passthru("{$util} --drop", $code);
-            passthru("{$util} --install", $code);
+            passthru(self::get_command('util', ['--drop']), $code);
+            passthru(self::get_command('util', ['--install']), $code);
         } else if ($code != 0) {
             echo implode("\n", $output) . "\n";
         }
@@ -92,7 +104,7 @@ class initialiser {
         $cli = self::get_cli_directory();
         $children = [];
         for ($process = 1; $process <= $parallel; $process++) {
-            $command = 'php ' . escapeshellarg($cli . '/init.php') . " --process={$process}";
+            $command = self::get_command('init', ["--process={$process}"]);
             $children[$process] = Process::fromShellCommandline($command, $cli);
         }
         echo "\nInitialising the test sites of {$parallel} parallel processes at the same time...\n";
@@ -116,18 +128,22 @@ class initialiser {
      * The main test site must be dropped after them, as dropping it removes the data directories of the processes and the
      * record of their number, and it does not drop the tables of the processes as they have a different prefix.
      *
-     * @param int $processes The number of processes.
+     * @param int $processes The number of the last process to drop.
+     * @param int $first The number of the first process to drop, to keep the ones before it.
      * @return int The exit code, 0 when all the test sites were dropped.
      */
-    public static function drop_workers(int $processes): int {
+    public static function drop_workers(
+        int $processes,
+        int $first = 1,
+    ): int {
         $cli = self::get_cli_directory();
-        $command = 'php ' . escapeshellarg($cli . '/util.php') . ' --drop';
+        $command = self::get_command('util', ['--drop']);
         $children = [];
-        for ($process = 1; $process <= $processes; $process++) {
+        for ($process = $first; $process <= $processes; $process++) {
             $environment = ['PARATEST' => '1', 'TEST_TOKEN' => (string) $process];
             $children[$process] = Process::fromShellCommandline($command, $cli, $environment);
         }
-        echo "\nDropping the test sites of {$processes} parallel processes at the same time...\n";
+        echo "\nDropping the test sites of parallel processes {$first} to {$processes} at the same time...\n";
 
         return self::run_children($children, 'Dropping');
     }

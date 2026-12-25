@@ -29,10 +29,52 @@ namespace core\test\phpunit\parallel;
 #[\PHPUnit\Framework\Attributes\CoversClass(runner::class)]
 final class runner_test extends \advanced_testcase {
     public function test_build_command(): void {
+        $php = escapeshellarg(PHP_BINARY);
         $this->assertSame(
-            "php '/path/to/paratest' '--processes=4' '--filter' 'a b'",
+            "{$php} '/path/to/paratest' '--processes=4' '--filter' 'a b'",
             runner::build_command('/path/to/paratest', ['--processes=4', '--filter', 'a b']),
         );
+    }
+
+    /**
+     * Data provider for {@see self::test_extract_groups()}.
+     *
+     * @return array[]
+     */
+    public static function extract_groups_provider(): array {
+        return [
+            'No group' => [['--testsuite', 'core'], ['--testsuite', 'core'], []],
+            'Separate value' => [['--group', 'smoke', '--testsuite', 'core'], ['--testsuite', 'core'], ['smoke']],
+            'Equals sign' => [['--group=smoke', '--filter', 'a'], ['--filter', 'a'], ['smoke']],
+            'Several' => [['--group', 'a,b', '--group=c'], [], ['a', 'b', 'c']],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('extract_groups_provider')]
+    public function test_extract_groups(
+        array $args,
+        array $expectedargs,
+        array $expectedgroups,
+    ): void {
+        $this->assertSame([$expectedargs, $expectedgroups], runner::extract_groups($args));
+    }
+
+    public function test_remove_filter(): void {
+        $this->assertSame(
+            ['--testsuite', 'core', '--group', 'a'],
+            runner::remove_filter(['--filter', 'x', '--testsuite', 'core', '--filter=y', '--group', 'a']),
+        );
+    }
+
+    public function test_get_filter(): void {
+        $filter = runner::get_filter(['core\a_test::test_one', 'mod_b\c_test::test_two#size 1, a']);
+
+        $this->assertSame(1, preg_match($filter, 'core\a_test::test_one'));
+        $this->assertSame(1, preg_match($filter, 'mod_b\c_test::test_two#size 1, a'));
+        $this->assertSame(0, preg_match($filter, 'mod_b\c_test::test_two#size 1000, a'));
+        $this->assertSame(0, preg_match($filter, 'core\a_test::test_one#x'));
+        $this->assertSame(0, preg_match($filter, 'core\a_test::test_one_more'));
+        $this->assertSame(0, preg_match($filter, 'other\a_test::test_one'));
     }
 
     /**
@@ -54,7 +96,10 @@ final class runner_test extends \advanced_testcase {
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('get_noparallel_junit_args_provider')]
-    public function test_get_noparallel_junit_args(array $args, array $expected): void {
+    public function test_get_noparallel_junit_args(
+        array $args,
+        array $expected,
+    ): void {
         $this->assertSame($expected, runner::get_noparallel_junit_args($args));
     }
 

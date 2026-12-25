@@ -116,12 +116,6 @@ if ($options['disable-composer']) {
 // Install and update composer and dependencies as required.
 testing_update_composer_dependencies($options['composer-self-update'], $options['composer-upgrade']);
 
-$output = null;
-exec('php --version', $output, $code);
-if ($code != 0) {
-    phpunit_bootstrap_error(1, 'Can not execute \'php\' binary.');
-}
-
 chdir(__DIR__);
 
 if ($options['parallel'] === true) {
@@ -141,6 +135,16 @@ if ($parallel < 2) {
 define('CLI_SCRIPT', true);
 define('ABORT_AFTER_CONFIG', true);
 require(__DIR__ . '/../../../../config.php');
+
+// The test sites of the processes that are not needed any more (initialising 2 after 4, or going back to a single process)
+// are dropped now, as their number is forgotten below and util.php --drop would not know about them.
+$previous = \core\test\phpunit\parallel\config::get_processes();
+if ($previous > $parallel) {
+    $code = \core\test\phpunit\parallel\initialiser::drop_workers($previous, max($parallel, 0) + 1);
+    if ($code) {
+        exit($code);
+    }
+}
 \core\test\phpunit\parallel\config::set_processes(0);
 
 if ($parallel) {
@@ -152,7 +156,7 @@ if ($code) {
     exit($code);
 }
 
-passthru("php util.php --buildconfig", $code);
+passthru(\core\test\phpunit\parallel\initialiser::get_command('util', ['--buildconfig']), $code);
 
 echo "\n";
 echo "PHPUnit test environment setup complete.\n";

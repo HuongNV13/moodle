@@ -108,4 +108,4 @@ if ($singlerun || $processes < 2) {
     exit($runner->run_single($passthrough));
 }
 
-exit($runner->run_parallel($processes, $initialised, $passthrough));
+exit($runner->run_parallel($processes, $passthrough));

@@ -18,6 +18,8 @@ declare(strict_types=1);
 
 namespace core\test\phpunit\parallel;
 
+use Symfony\Component\Process\Process;
+
 /**
  * Runs PHPUnit tests, in parallel with ParaTest or in a single process.
  *
@@ -56,7 +58,8 @@ class runner {
         string $executable,
         array $args,
     ): string {
-        return 'php ' . implode(' ', array_map('escapeshellarg', array_merge([$executable], $args)));
+        // Use the PHP binary running this script, not the first 'php' in the PATH, which can be another version.
+        return implode(' ', array_map('escapeshellarg', array_merge([PHP_BINARY, $executable], $args)));
     }
 
     /**
@@ -166,6 +169,56 @@ class runner {
     }
 
     /**
+     * Split the --group options from the arguments.
+     *
+     * @param string[] $args The arguments.
+     * @return array The arguments without the --group options, and the groups they listed.
+     */
+    public static function extract_groups(array $args): array {
+        $remaining = [];
+        $groups = [];
+        for ($i = 0; $i < count($args); $i++) {
+            if ($args[$i] === '--group' && isset($args[$i + 1])) {
+                $groups = array_merge($groups, explode(',', $args[++$i]));
+            } else if (str_starts_with($args[$i], '--group=')) {
+                $groups = array_merge($groups, explode(',', substr($args[$i], strlen('--group='))));
+            } else {
+                $remaining[] = $args[$i];
+            }
+        }
+        return [$remaining, $groups];
+    }
+
+    /**
+     * Remove the --filter options from the arguments.
+     *
+     * @param string[] $args The arguments.
+     * @return string[]
+     */
+    public static function remove_filter(array $args): array {
+        $remaining = [];
+        for ($i = 0; $i < count($args); $i++) {
+            if ($args[$i] === '--filter' && isset($args[$i + 1])) {
+                $i++; // Skip the value.
+            } else if (!str_starts_with($args[$i], '--filter=')) {
+                $remaining[] = $args[$i];
+            }
+        }
+        return $remaining;
+    }
+
+    /**
+     * Get the filter option selecting only some tests of a list, to use with --filter.
+     *
+     * @param string[] $ids The tests as listed by PHPUnit, class::method with the data set name if there is one.
+     * @return string The regular expression.
+     */
+    public static function get_filter(array $ids): string {
+        $quoted = array_map(fn(string $id): string => preg_quote($id, '/'), $ids);
+        return '/^(?:' . implode('|', $quoted) . ')$/';
+    }
+
+    /**
      * Get the path of an executable of the vendor directory, stopping if it is not installed.
      *
      * @param string $name The name of the executable, phpunit or paratest.
@@ -192,57 +245,135 @@ class runner {
     }
 
     /**
-     * Check that the test site of every process is ready, so that the tests do not fail one by one with confusing errors.
+     * Start listing the tests PHPUnit would run with some arguments, without running them, in the background.
      *
-     * Note that ParaTest itself loads the tests using the main test site, which must be initialised too.
-     *
-     * @param int $processes The number of processes to run.
-     * @param int $initialised The number of processes the test sites were initialised for.
-     * @return int The exit code, 0 when all the test sites are ready.
+     * @param string[] $args The arguments for PHPUnit.
+     * @return array The listing to give to {@see self::read_listing()}, with the process and the file it writes to.
      */
-    private function check_sites(
-        int $processes,
-        int $initialised,
-    ): int {
-        $util = 'php ' . escapeshellarg(dirname(__DIR__, 5) . '/admin/tool/phpunit/cli/util.php') . ' --diag';
-        for ($process = 1; $process <= $processes; $process++) {
-            putenv('PARATEST=1');
-            putenv("TEST_TOKEN={$process}");
-            $output = [];
-            exec($util, $output, $code);
-            if ($code != 0) {
-                echo "The test site of parallel process {$process} is not ready:\n" . implode("\n", $output) . "\n";
-                echo "Please initialise it with:\n php admin/tool/phpunit/cli/init.php --parallel={$initialised}\n";
-                return $code;
+    private function start_listing(array $args): array {
+        $file = tempnam(sys_get_temp_dir(), 'phpunit-list');
+        // The log options are not needed to list the tests, and they must not be written.
+        $args = self::get_args_without_logs($args);
+        $process = Process::fromShellCommandline(
+            self::build_command($this->get_executable('phpunit'), array_merge($args, ['--list-tests-xml', $file])),
+            $this->dirroot,
+        );
+        $process->setTimeout(null);
+        $process->start();
+
+        return ['process' => $process, 'file' => $file];
+    }
+
+    /**
+     * Wait for a listing of tests to finish and get the tests.
+     *
+     * @param array $listing The listing started by {@see self::start_listing()}.
+     * @return string[]|null The tests as listed by PHPUnit, or null if they could not be listed.
+     */
+    private function read_listing(array $listing): ?array {
+        $tests = null;
+        $xml = $listing['process']->wait() === 0 ? @simplexml_load_file($listing['file']) : false;
+        if ($xml !== false) {
+            $tests = [];
+            foreach ($xml->xpath('//*[local-name()="testMethod"]/@id') as $id) {
+                $tests[] = (string) $id;
             }
         }
-        putenv('PARATEST');
-        putenv('TEST_TOKEN');
+        @unlink($listing['file']);
 
-        return 0;
+        return $tests;
+    }
+
+    /**
+     * Get the arguments of PHPUnit without the options writing logs or reports.
+     *
+     * @param string[] $args The arguments.
+     * @return string[]
+     */
+    private static function get_args_without_logs(array $args): array {
+        $remaining = [];
+        for ($i = 0; $i < count($args); $i++) {
+            if (preg_match('/^--(log-[a-z0-9-]+|coverage-[a-z0-9-]+)$/', $args[$i]) && isset($args[$i + 1])) {
+                $i++; // Skip the value.
+            } else if (!preg_match('/^--(log-[a-z0-9-]+|coverage-[a-z0-9-]+)=/', $args[$i])) {
+                $remaining[] = $args[$i];
+            }
+        }
+        return $remaining;
+    }
+
+    /**
+     * Start listing the tests needed to run only the tests of the group that can not run in parallel that the user selected.
+     *
+     * Several --group options select the tests in any of the groups, so adding the group of the tests that can not run in
+     * parallel to them would run all the tests of the groups of the user too. Only the tests in both are wanted, so they are
+     * listed, in the background while the tests run in parallel, and selected with a filter.
+     *
+     * @param string[] $args The arguments for PHPUnit.
+     * @return array|null The listings, or null when the arguments have no --group option and nothing has to be listed.
+     */
+    private function start_noparallel_listing(array $args): ?array {
+        [$withoutgroups, $groups] = self::extract_groups($args);
+        if (!$groups) {
+            return null;
+        }
+
+        return [
+            'selected' => $this->start_listing($args),
+            'noparallel' => $this->start_listing(array_merge($withoutgroups, ['--group', self::NOPARALLEL_GROUP])),
+        ];
+    }
+
+    /**
+     * Get the arguments to run only the tests of the group that can not run in parallel, that the arguments select.
+     *
+     * @param string[] $args The arguments for PHPUnit.
+     * @param array|null $listing The listings started by {@see self::start_noparallel_listing()}.
+     * @return string[]|null The arguments for PHPUnit, or null when there is no test to run.
+     */
+    private function get_noparallel_args(
+        array $args,
+        ?array $listing,
+    ): ?array {
+        [$withoutgroups] = self::extract_groups($args);
+        $noparallelargs = array_merge($withoutgroups, ['--group', self::NOPARALLEL_GROUP]);
+        if ($listing === null) {
+            return $noparallelargs;
+        }
+
+        $selected = $this->read_listing($listing['selected']);
+        $noparallel = $this->read_listing($listing['noparallel']);
+        if ($selected === null || $noparallel === null) {
+            // Better to run too much than nothing.
+            return $noparallelargs;
+        }
+
+        $both = array_values(array_intersect($noparallel, $selected));
+        if (!$both) {
+            return null;
+        }
+
+        // The filter of the user is already part of the selection, and PHPUnit accepts only one.
+        return array_merge(self::remove_filter($noparallelargs), ['--filter', self::get_filter($both)]);
     }
 
     /**
      * Run the tests in parallel with ParaTest.
      *
      * @param int $processes The number of processes to run.
-     * @param int $initialised The number of processes the test sites were initialised for.
      * @param string[] $args The arguments for PHPUnit.
      * @return int The exit code, the highest of the parallel run and the run of the tests that can not run in parallel.
      */
     public function run_parallel(
         int $processes,
-        int $initialised,
         array $args,
     ): int {
         $paratest = $this->get_executable('paratest');
         $phpunit = $this->get_executable('phpunit');
         chdir($this->dirroot);
 
-        $code = $this->check_sites($processes, $initialised);
-        if ($code) {
-            return $code;
-        }
+        // The tests to run in a single process afterwards are listed while the others run.
+        $listing = $this->start_noparallel_listing($args);
 
         // First, everything that can run in parallel.
         passthru(
@@ -261,13 +392,16 @@ class runner {
 
         // Then, the tests that can not, in a single process. It is not a failure if there are none to run.
         echo "\nRunning the tests that can not run in parallel (group " . self::NOPARALLEL_GROUP . ") in a single process...\n";
-        passthru(
-            self::build_command(
-                $phpunit,
-                array_merge(['--group', self::NOPARALLEL_GROUP], self::get_noparallel_junit_args($args)),
-            ),
-            $singlecode,
-        );
+        $singlecode = 0;
+        $noparallelargs = $this->get_noparallel_args($args, $listing);
+        if ($noparallelargs === null) {
+            echo "No tests of this group were selected.\n";
+        } else {
+            passthru(
+                self::build_command($phpunit, self::get_noparallel_junit_args($noparallelargs)),
+                $singlecode,
+            );
+        }
 
         if ($junit !== null) {
             $noparalleljunit = self::get_noparallel_junit_args(['--log-junit', $junit])[1];
