@@ -47,10 +47,10 @@ $help = "
 Run PHPUnit tests, in parallel when the test site was initialised for it.
 
 Usage:
-  php run.php [--processes=N] [--single-run] [PHPUNIT_OPTION]
+  php run.php [--processes=N | -p N] [--single-run] [PHPUNIT_OPTION]
 
 Options:
---processes=N      Use N parallel processes, at most the number the test site was initialised for.
+-p, --processes=N  Use N parallel processes, at most the number the test site was initialised for.
                    By default all of them are used.
 -s, --single-run   Run in a single process, even if the test site was initialised for parallel runs.
 -h, --help         Print out this help
@@ -72,7 +72,9 @@ Example from Moodle root directory:
 $processes = 0;
 $singlerun = false;
 $passthrough = [];
-foreach (array_slice($_SERVER['argv'], 1) as $arg) {
+$args = array_slice($_SERVER['argv'], 1);
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
     if ($arg === '-h' || $arg === '--help') {
         echo $help;
         exit(0);
@@ -81,14 +83,20 @@ foreach (array_slice($_SERVER['argv'], 1) as $arg) {
         $singlerun = true;
         continue;
     }
-    if (preg_match('/^--processes=(.*)$/', $arg, $matches)) {
-        if (!ctype_digit($matches[1]) || (int) $matches[1] < 1) {
-            phpunit_bootstrap_error(1, '--processes must be a positive integer.');
-        }
-        $processes = (int) $matches[1];
+    // The number of processes, like ParaTest accepts it: --processes=N, --processes N, -p N, -p=N and -pN.
+    // All of them are handled here, as ParaTest would use more processes than the test sites that are initialised.
+    if ($arg === '--processes' || $arg === '-p') {
+        $value = $args[++$i] ?? '';
+    } else if (preg_match('/^(?:--processes=|-p=?)(.*)$/', $arg, $matches)) {
+        $value = $matches[1];
+    } else {
+        $passthrough[] = $arg;
         continue;
     }
-    $passthrough[] = $arg;
+    if (!ctype_digit($value) || (int) $value < 1) {
+        phpunit_bootstrap_error(1, '--processes must be a positive integer.');
+    }
+    $processes = (int) $value;
 }
 
 $initialised = \core\test\phpunit\parallel\config::get_processes();

@@ -210,11 +210,22 @@ class runner {
     /**
      * Get the filter option selecting only some tests of a list, to use with --filter.
      *
-     * @param string[] $ids The tests as listed by PHPUnit, class::method with the data set name if there is one.
+     * @param string[] $ids The tests as listed by PHPUnit with --list-tests-xml, class::method#data set if there is one.
      * @return string The regular expression.
      */
     public static function get_filter(array $ids): string {
-        $quoted = array_map(fn(string $id): string => preg_quote($id, '/'), $ids);
+        $quoted = array_map(
+            function (string $id): string {
+                // The list shows a data set as method#name, but the filter matches 'method with data set "name"'
+                // (or 'method with data set #0' when it has no name).
+                if (preg_match('/^(.+?)#(.+)$/s', $id, $matches)) {
+                    $dataset = ctype_digit($matches[2]) ? "#{$matches[2]}" : "\"{$matches[2]}\"";
+                    $id = "{$matches[1]} with data set {$dataset}";
+                }
+                return preg_quote($id, '/');
+            },
+            $ids,
+        );
         return '/^(?:' . implode('|', $quoted) . ')$/';
     }
 
@@ -314,7 +325,8 @@ class runner {
      */
     private function start_noparallel_listing(array $args): ?array {
         [$withoutgroups, $groups] = self::extract_groups($args);
-        if (!$groups) {
+        if (!$groups || in_array(self::NOPARALLEL_GROUP, $groups, true)) {
+            // Nothing to intersect, the group of the tests that can not run in parallel is selected as it is.
             return null;
         }
 
@@ -358,6 +370,25 @@ class runner {
     }
 
     /**
+     * Get the arguments to run the tests that can run in parallel.
+     *
+     * PHPUnit gives the --group options precedence over --exclude-group, so when the group of the tests that can not run in
+     * parallel is selected, it is taken out of them, as it is run in a single process afterwards.
+     *
+     * @param string[] $args The arguments for PHPUnit.
+     * @return string[]|null The arguments for ParaTest, or null when only the group that can not run in parallel is selected.
+     */
+    private function get_parallel_args(array $args): ?array {
+        [$withoutgroups, $groups] = self::extract_groups($args);
+        if (!in_array(self::NOPARALLEL_GROUP, $groups, true)) {
+            return $args;
+        }
+
+        $groups = array_values(array_diff($groups, [self::NOPARALLEL_GROUP]));
+        return $groups ? array_merge($withoutgroups, ['--group', implode(',', $groups)]) : null;
+    }
+
+    /**
      * Run the tests in parallel with ParaTest.
      *
      * @param int $processes The number of processes to run.
@@ -375,19 +406,27 @@ class runner {
         // The tests to run in a single process afterwards are listed while the others run.
         $listing = $this->start_noparallel_listing($args);
 
-        // First, everything that can run in parallel.
-        passthru(
-            self::build_command(
-                $paratest,
-                array_merge(['--processes=' . $processes, '--exclude-group', self::NOPARALLEL_GROUP], $args),
-            ),
-            $parallelcode,
-        );
-
-        // A log left by a previous run must not be mistaken for the result of this one.
+        // A log left by a previous run must not be mistaken for the result of this one, ParaTest does not write one
+        // when it has no tests to run.
         $junit = self::get_junit_path($args);
         if ($junit !== null) {
+            @unlink($junit);
             @unlink(self::get_noparallel_junit_args(['--log-junit', $junit])[1]);
+        }
+
+        // First, everything that can run in parallel.
+        $parallelargs = $this->get_parallel_args($args);
+        $parallelcode = 0;
+        if ($parallelargs === null) {
+            echo "No tests that can run in parallel were selected.\n";
+        } else {
+            passthru(
+                self::build_command(
+                    $paratest,
+                    array_merge(['--processes=' . $processes, '--exclude-group', self::NOPARALLEL_GROUP], $parallelargs),
+                ),
+                $parallelcode,
+            );
         }
 
         // Then, the tests that can not, in a single process. It is not a failure if there are none to run.

@@ -101,6 +101,10 @@ class initialiser {
             return $code;
         }
 
+        // Record the number of processes before initialising them, so that util.php --drop knows which test sites to drop
+        // even if one of them fails. It is done now because reinstalling the main test site removes the record.
+        config::set_processes($parallel);
+
         $cli = self::get_cli_directory();
         $children = [];
         for ($process = 1; $process <= $parallel; $process++) {
@@ -114,7 +118,6 @@ class initialiser {
             return $failed;
         }
 
-        config::set_processes($parallel);
         // The configuration is shared, so build it without the settings of any process.
         putenv('PARATEST');
         putenv('TEST_TOKEN');

@@ -67,14 +67,20 @@ final class runner_test extends \advanced_testcase {
     }
 
     public function test_get_filter(): void {
-        $filter = runner::get_filter(['core\a_test::test_one', 'mod_b\c_test::test_two#size 1, a']);
+        $filter = runner::get_filter([
+            'core\\a_test::test_one',
+            'mod_b\\c_test::test_two#size 1, a',
+            'mod_b\\c_test::test_three#0',
+        ]);
 
-        $this->assertSame(1, preg_match($filter, 'core\a_test::test_one'));
-        $this->assertSame(1, preg_match($filter, 'mod_b\c_test::test_two#size 1, a'));
-        $this->assertSame(0, preg_match($filter, 'mod_b\c_test::test_two#size 1000, a'));
-        $this->assertSame(0, preg_match($filter, 'core\a_test::test_one#x'));
-        $this->assertSame(0, preg_match($filter, 'core\a_test::test_one_more'));
-        $this->assertSame(0, preg_match($filter, 'other\a_test::test_one'));
+        $this->assertSame(1, preg_match($filter, 'core\\a_test::test_one'));
+        // The list has method#name for a data set, the filter is matched with method with data set "name".
+        $this->assertSame(1, preg_match($filter, 'mod_b\\c_test::test_two with data set "size 1, a"'));
+        $this->assertSame(1, preg_match($filter, 'mod_b\\c_test::test_three with data set #0'));
+        $this->assertSame(0, preg_match($filter, 'mod_b\\c_test::test_two with data set "size 1000, a"'));
+        $this->assertSame(0, preg_match($filter, 'core\\a_test::test_one with data set "x"'));
+        $this->assertSame(0, preg_match($filter, 'core\\a_test::test_one_more'));
+        $this->assertSame(0, preg_match($filter, 'other\\a_test::test_one'));
     }
 
     /**

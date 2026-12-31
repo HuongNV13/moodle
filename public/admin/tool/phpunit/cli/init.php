@@ -122,30 +122,32 @@ if ($options['parallel'] === true) {
     // A short option needs an equals sign, like -j=4, otherwise it has no value.
     phpunit_bootstrap_error(1, '--parallel needs a number of processes, for example --parallel=4 or -j=4.');
 }
-$parallel = (int) $options['parallel'];
-if ($parallel < 0) {
-    phpunit_bootstrap_error(1, '--parallel must be a positive integer.');
+// Check the value before using it, as anything that is not a number would be taken as 0, which goes back to a single
+// process and drops the test sites of the processes.
+if (!is_int($options['parallel']) && !ctype_digit((string) $options['parallel'])) {
+    phpunit_bootstrap_error(1, "--parallel must be a positive integer, '{$options['parallel']}' is not.");
 }
+$parallel = (int) $options['parallel'];
 if ($parallel < 2) {
     // A single process is not run in parallel.
     $parallel = 0;
 }
 
-// The test site is initialised for the number of processes from now on, to let run.php know how to run the tests.
 define('CLI_SCRIPT', true);
 define('ABORT_AFTER_CONFIG', true);
 require(__DIR__ . '/../../../../config.php');
 
 // The test sites of the processes that are not needed any more (initialising 2 after 4, or going back to a single process)
-// are dropped now, as their number is forgotten below and util.php --drop would not know about them.
+// are dropped first, and the recorded number of processes is lowered to the ones that are left. The record must always
+// tell how many test sites there may be, even if the initialisation fails, as util.php --drop relies on it.
 $previous = \core\test\phpunit\parallel\config::get_processes();
 if ($previous > $parallel) {
-    $code = \core\test\phpunit\parallel\initialiser::drop_workers($previous, max($parallel, 0) + 1);
+    $code = \core\test\phpunit\parallel\initialiser::drop_workers($previous, $parallel + 1);
     if ($code) {
         exit($code);
     }
+    \core\test\phpunit\parallel\config::set_processes($parallel);
 }
-\core\test\phpunit\parallel\config::set_processes(0);
 
 if ($parallel) {
     $code = \core\test\phpunit\parallel\initialiser::init_all($parallel);
