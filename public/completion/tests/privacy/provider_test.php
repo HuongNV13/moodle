@@ -220,6 +220,46 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
     }
 
     /**
+     * Test that deleting course completion information also removes it from the cache.
+     */
+    public function test_delete_completion_invalidates_cache(): void {
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $users = [];
+        for ($i = 0; $i < 3; $i++) {
+            $users[$i] = $this->getDataGenerator()->create_and_enrol($course);
+            (new \completion_completion(['userid' => $users[$i]->id, 'course' => $course->id]))->mark_enrolled(1000);
+        }
+
+        $cache = \cache::make('core', 'coursecompletion');
+        $key = fn(int $i) => $users[$i]->id . '_' . $course->id;
+        foreach (array_keys($users) as $i) {
+            $this->assertNotFalse($cache->get($key($i)));
+        }
+
+        // A single user.
+        provider::delete_completion($users[0], $course->id);
+        $this->assertFalse($cache->get($key(0)));
+        $this->assertNotFalse($cache->get($key(1)));
+        $this->assertNotFalse($cache->get($key(2)));
+
+        // An approved userlist.
+        $userlist = new \core_privacy\local\request\approved_userlist(
+            \context_course::instance($course->id),
+            'core_completion',
+            [$users[1]->id],
+        );
+        provider::delete_completion_by_approved_userlist($userlist, $course->id);
+        $this->assertFalse($cache->get($key(1)));
+        $this->assertNotFalse($cache->get($key(2)));
+
+        // All users.
+        provider::delete_completion(null, $course->id);
+        $this->assertFalse($cache->get($key(2)));
+    }
+
+    /**
      * Test getting course completion information with completion disabled.
      */
     public function test_get_course_completion_info_completion_disabled(): void {

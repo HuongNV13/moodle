@@ -84,11 +84,7 @@ class completion_completion extends data_object {
         }
 
         $tocache = self::fetch_helper('course_completions', __CLASS__, $params);
-        // Never cache a missing record. Rows are created by other processes (cron, restore) and a cached "not found"
-        // would hide them, leading to a duplicate insert attempt.
-        if ($tocache) {
-            $cache->set($key, ['value' => $tocache]);
-        }
+        $cache->set($key, ['value' => $tocache]);
         return $tocache;
     }
 
@@ -132,6 +128,7 @@ class completion_completion extends data_object {
      * @return  int|null id of completion record on successful update.
      */
     public function mark_inprogress($timestarted = null) {
+        $this->refresh_from_db();
 
         $timenow = time();
 
@@ -161,6 +158,8 @@ class completion_completion extends data_object {
      */
     public function mark_complete($timecomplete = null) {
         global $USER;
+
+        $this->refresh_from_db();
 
         // Never change a completion time.
         if ($this->timecompleted) {
@@ -213,6 +212,28 @@ class completion_completion extends data_object {
         message_send($eventdata);
 
         return $result;
+    }
+
+    /**
+     * Reload this completion from the database, bypassing the cache.
+     *
+     * The coursecompletion cache is used for reads only. It can be stale (for example when it is held in a store that is
+     * not shared between web and CLI processes), so state must be checked against the database before being written.
+     * Otherwise a record created elsewhere would be inserted twice, and an existing time started/completed overwritten.
+     */
+    private function refresh_from_db(): void {
+        global $DB;
+
+        $record = $DB->get_record($this->table, ['userid' => $this->userid, 'course' => $this->course]);
+        if ($record) {
+            self::set_properties($this, $record);
+            // Self-heal the cache with what we just read.
+            $key = $record->userid . '_' . $record->course;
+            cache::make('core', 'coursecompletion')->set($key, ['value' => $this->get_record_data()]);
+        } else {
+            // The record was deleted behind our back, so it needs inserting rather than updating.
+            $this->id = null;
+        }
     }
 
     /**

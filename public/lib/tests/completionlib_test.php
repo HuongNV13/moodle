@@ -1968,10 +1968,11 @@ final class completionlib_test extends advanced_testcase {
         $this->assertCompletionEquals(1, count($completions));
         $this->assertCompletionEquals(reset($completions)->id, $completionid);
 
+        // The record is reloaded from the database before saving, so a lost id is recovered rather than a duplicate inserted.
+        $existingid = $completionid;
         $ccompletion->id = 0;
         $completionid = $ccompletion->mark_inprogress();
-        $this->assertDebuggingCalled('Can not update data object, no id!');
-        $this->assertNull($completionid);
+        $this->assertEquals($existingid, $completionid);
         $completions = $DB->get_records('course_completions');
         $this->assertCompletionEquals(1, count($completions));
     }
@@ -2318,6 +2319,85 @@ final class completionlib_test extends advanced_testcase {
         $criteria = $completioninfo->get_criteria(COMPLETION_CRITERIA_TYPE_ACTIVITY);
 
         $this->assertCount(2, $criteria);
+    }
+
+    /**
+     * A completion record created by another process after a lookup found nothing must not be inserted twice.
+     */
+    public function test_mark_inprogress_with_stale_missing_record_in_cache(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $params = ['userid' => $user->id, 'course' => $course->id];
+
+        // The missing record is cached.
+        $this->assertFalse(\completion_completion::fetch($params));
+
+        // Another process (cron on CLI, for example) creates the record without updating this cache.
+        $id = $DB->insert_record('course_completions', (object) ($params + [
+            'timeenrolled' => 1000,
+            'timestarted' => 0,
+            'reaggregate' => 0,
+        ]));
+
+        $completion = new \completion_completion($params);
+        $this->assertEmpty($completion->id);
+
+        $this->assertEquals($id, $completion->mark_inprogress());
+        $this->assertEquals(1, $DB->count_records('course_completions', $params));
+        $this->assertEquals(1000, $DB->get_field('course_completions', 'timeenrolled', ['id' => $id]));
+    }
+
+    /**
+     * A stale "incomplete" record in the cache must not overwrite the completion date saved by another process.
+     */
+    public function test_mark_complete_with_stale_incomplete_record_in_cache(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $params = ['userid' => $user->id, 'course' => $course->id];
+
+        $completion = new \completion_completion($params);
+        $completion->mark_enrolled(1000);
+        $id = $DB->get_field('course_completions', 'id', $params, MUST_EXIST);
+
+        // Another process completes the course without updating this cache.
+        $DB->set_field('course_completions', 'timecompleted', 5000, ['id' => $id]);
+
+        $stale = new \completion_completion($params);
+        $this->assertEmpty($stale->timecompleted);
+
+        // The existing completion date is kept.
+        $this->assertNull($stale->mark_complete(9000));
+        $this->assertEquals(5000, $DB->get_field('course_completions', 'timecompleted', ['id' => $id]));
+
+        // The cache has been refreshed with what is in the database.
+        $this->assertEquals(5000, (new \completion_completion($params))->timecompleted);
+    }
+
+    /**
+     * A cached record deleted by another process is created again instead of failing to update.
+     */
+    public function test_mark_inprogress_with_stale_existing_record_in_cache(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $params = ['userid' => $user->id, 'course' => $course->id];
+
+        (new \completion_completion($params))->mark_enrolled(1000);
+        $DB->delete_records('course_completions', $params);
+
+        $completion = new \completion_completion($params);
+        $this->assertNotEmpty($completion->id);
+
+        $this->assertNotEmpty($completion->mark_inprogress());
+        $this->assertEquals(1, $DB->count_records('course_completions', $params));
     }
 }
 
